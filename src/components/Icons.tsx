@@ -4,37 +4,48 @@ interface IconProps {
   className?: string;
 }
 
-const adMobLogo = new URL('../assets/admob.svg?inline', import.meta.url).href;
+const adMobLogo = new URL('../assets/toolbar-admob.svg?inline', import.meta.url).href;
 const accountAvatar = new URL('../assets/account-avatar.svg?inline', import.meta.url).href;
 
-export const AdMobLogoMark: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
-  <img src={adMobLogo} alt="Google AdMob" className={className} />
+export const AdMobWordmark = ({ onClick, inDrawer = false }: { onClick: () => void; inDrawer?: boolean }) => (
+  <button
+    type="button"
+    aria-label="Google AdMob Home"
+    onClick={onClick}
+    className={`inline-flex h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded text-[19.5px] font-[390] leading-6 tracking-[-0.275px] text-[#3c3d42] ${
+      inDrawer
+        ? 'gap-[13px] outline-none focus-visible:bg-black/5 [-webkit-tap-highlight-color:transparent]'
+        : 'gap-3 focus-visible:outline-[#1a73e8] max-[350px]:gap-2.5 max-[350px]:text-[18px] max-[310px]:gap-1.5 max-[310px]:text-[16px]'
+    }`}
+  >
+    <img src={adMobLogo} alt="" className="size-[21.333px]" />
+    <span id={inDrawer ? undefined : 'app-brand'}><span className="font-medium">Google</span> AdMob</span>
+  </button>
 );
 
-export const AccountAvatar: React.FC<IconProps & { photo: string | null }> = ({ photo, className = 'w-8 h-8' }) => (
+interface AvatarProps extends IconProps {
+  photo: string | null;
+  fallback?: string;
+}
+
+export const AccountAvatar: React.FC<AvatarProps> = ({ photo, fallback = accountAvatar, className = 'w-8 h-8' }) => (
   <img
-    src={photo || accountAvatar}
+    src={photo || fallback}
     alt="Account profile picture"
     className={`shrink-0 rounded-full object-cover ${className}`}
-    onError={event => { if (event.currentTarget.src !== accountAvatar) event.currentTarget.src = accountAvatar; }}
+    onError={event => { if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback; }}
   />
 );
 
-export const LabsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M19.8 18.4 14 10.67V6.5l1.35-1.69c.26-.33.03-.81-.39-.81H9.04c-.42 0-.65.48-.39.81L10 6.5v4.17L4.2 18.4c-.49.66-.02 1.6.8 1.6h14c.82 0 1.29-.94.8-1.6z" />
+export const MenuIcon: React.FC<IconProps> = ({ className = 'size-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" className={className} aria-hidden="true">
+    <path d="M2.2 6h19.6M2.2 12h19.6M2.2 18h19.6" />
   </svg>
 );
 
-export const MenuIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
-  </svg>
-);
-
-export const NotificationsOutlineIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z" />
+export const NotificationsOutlineIcon: React.FC<IconProps> = ({ className = 'size-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M18 8a6 6 0 0 0-12 0c0 5.5-3 9-3 9h18s-3-3.5-3-9ZM10.2 21a2 2 0 0 0 3.6 0" />
   </svg>
 );
 
@@ -68,71 +79,57 @@ export const OpenInNewIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) =>
   </svg>
 );
 
-export const HomeNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
-  </svg>
+function navigationIcon(path: string): React.FC<IconProps> {
+  return function NavigationIcon({ className = 'size-[18px]' }) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+        <path d={path} />
+      </svg>
+    );
+  };
+}
+
+export const HomeNavIcon = navigationIcon(
+  'M3 10q0-1 .8-1.7l7-5.7a2 2 0 0 1 2.4 0l7 5.7Q21 9 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 21v-8a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8'
 );
 
-export const AppsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z" />
-  </svg>
+export const AppsNavIcon = navigationIcon(
+  'M8 2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2V4q0-2 2-2z M12 18h.01'
 );
 
-export const AdUnitsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M17 1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zm0 18H7V5h10v14zM8 6h8v2H8z" />
-  </svg>
+export const AdUnitsNavIcon = navigationIcon(
+  'M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1Z M15 3h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1V4q0-1 1-1Z M4 14h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1v-5q0-1 1-1Z M15 14h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1Z'
 );
 
-export const ReportsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z" />
-  </svg>
+export const MediationNavIcon = navigationIcon(
+  'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5'
 );
 
-export const MediationNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z" />
-  </svg>
+export const CampaignsNavIcon = navigationIcon(
+  'M5 6h4q5 0 12-4v16q-7-4-12-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M8 6v8 M6 14l1.7 6.5a2 2 0 0 0 4-1L10 14'
 );
 
-export const CampaignsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z" />
-  </svg>
+export const ReportsNavIcon = navigationIcon('M3 3v18h18 M8 16v-4 M13 16V5 M18 16V9');
+
+export const PolicyNavIcon = navigationIcon(
+  'M12 2c3 2 6 3 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5q4 0 9-3Z M8 12l3 3 5-6'
 );
 
-export const PolicyNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
-  </svg>
+export const BlockingNavIcon = navigationIcon('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M5 5l14 14');
+
+export const PrivacyNavIcon = navigationIcon(
+  'M5 10h14a2 2 0 0 1 2 2v8q0 2-2 2H5q-2 0-2-2v-8a2 2 0 0 1 2-2z M7 10V7a5 5 0 0 1 10 0v3 M12 15v2'
 );
 
-export const BlockingNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.902 7.902 0 0 1 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.902 7.902 0 0 1 20 12c0 4.42-3.58 8-8 8z" />
-  </svg>
+export const PaymentsNavIcon = navigationIcon('M4 4h16a2 2 0 0 1 2 2v12q0 2-2 2H4q-2 0-2-2V6a2 2 0 0 1 2-2z M2 9h20 M6 15h4');
+
+export const SettingsNavIcon = navigationIcon(
+  'M10 2h4l.7 2.5 2 .9 2.4-1.1 2 3.5-1.8 1.9v4.6l1.8 1.9-2 3.5-2.4-1.1-2 .9L14 22h-4l-.7-2.5-2-.9-2.4 1.1-2-3.5 1.8-1.9V9.7L2.9 7.8l2-3.5 2.4 1.1 2-.9z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0'
 );
 
-export const PrivacyNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M12 3.19l7 3.11V11c0 4.52-2.98 8.69-7 9.93-4.02-1.24-7-5.41-7-9.93V6.3l7-3.11M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z" />
-  </svg>
-);
+export const LabsNavIcon = navigationIcon('M8 2h8 M9 2v8L3 19q-1.5 3 2 3h14q3.5 0 2-3l-6-9V2 M6 15h12');
 
-export const PaymentsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z" />
-  </svg>
-);
-
-export const SettingsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
-  </svg>
-);
+export const TuneNavIcon = navigationIcon('M3 5h12m3 0h3 M3 12h4m3 0h11 M3 19h11m3 0h4 M15 2v6 M7 9v6 M14 16v6');
 
 export const CloseIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -179,12 +176,6 @@ export const AppleIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
 export const ContentCopyIcon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" />
-  </svg>
-);
-
-export const TuneNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z" />
   </svg>
 );
 

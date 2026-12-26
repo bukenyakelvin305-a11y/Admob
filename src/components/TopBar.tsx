@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  AdMobLogoMark,
+  AdMobWordmark,
   AccountAvatar,
   MenuIcon,
   NotificationsOutlineIcon,
@@ -15,8 +15,11 @@ import { AdMobNotification, AdMobRoute } from '../types';
 import { usePublisher } from '../PublisherPreferences';
 import { PUBLISHER_ID } from '../utils/publisherData';
 
+const toolbarAccount = new URL('../assets/toolbar-account.svg?inline', import.meta.url).href;
+
 interface TopBarProps {
   onToggleSidebar: () => void;
+  menuExpanded: boolean;
   onNavigate: (route: AdMobRoute) => void;
   notifications: AdMobNotification[];
   onMarkAllRead: () => void;
@@ -27,6 +30,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   onToggleSidebar,
+  menuExpanded,
   onNavigate,
   notifications,
   onMarkAllRead,
@@ -43,14 +47,22 @@ export const TopBar: React.FC<TopBarProps> = ({
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   useEffect(() => {
+    if (!openMenu) return;
     const handleClickOutside = (e: MouseEvent) => {
       if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
       }
     };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenu(null);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [openMenu]);
 
   const helpArticles = [
     {
@@ -97,73 +109,36 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 h-[60px] sm:h-[64px] w-full bg-white border-b border-[#dadce0] px-4 max-[360px]:px-2 flex items-center justify-between select-none">
-      {/* Left: Hamburger + AdMob Logo */}
-      <div className="flex items-center gap-4 sm:gap-3">
-        <button
-          type="button"
-          onClick={onToggleSidebar}
-          aria-label="Main menu"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-[#3c4043] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition-colors cursor-pointer"
-        >
-          <MenuIcon className="w-[24px] h-[24px]" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className="flex items-center gap-2 rounded-md py-1 pr-2 focus:outline-none cursor-pointer"
-          aria-label="Google AdMob Home"
-        >
-          <AdMobLogoMark className="w-[34px] h-[34px] sm:w-[32px] sm:h-[32px]" />
-          <span className="hidden sm:inline-block font-google-sans text-[21px] font-normal tracking-[-0.01em] text-[#5f6368]">
-            AdMob
-          </span>
-        </button>
-      </div>
-
-      {/* Right: Notifications, Help, Feedback, User Avatar */}
-      <div ref={menuContainerRef} className="relative flex items-center gap-1 sm:gap-2">
-        {/* Notifications Bell */}
-        <button
-          type="button"
-          onClick={() => setOpenMenu(openMenu === 'notifications' ? null : 'notifications')}
-          aria-label={`Notifications, ${unreadCount} unread`}
-          className={`relative w-11 h-11 rounded-full flex items-center justify-center text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer ${
-            openMenu === 'notifications' ? 'bg-[#e8f0fe] text-[#1a73e8]' : ''
-          }`}
-        >
-          <NotificationsOutlineIcon className="w-[24px] h-[24px]" />
-          {unreadCount > 0 && (
-            <span className="absolute top-[5px] right-[4px] min-w-[20px] h-[20px] px-1 rounded-full bg-[#c5221f] text-white text-[12px] font-medium leading-none flex items-center justify-center shadow-sm">
-              {unreadCount}
-            </span>
-          )}
-        </button>
-
-        {/* Help (?) */}
-        <button
-          type="button"
-          onClick={() => setOpenMenu(openMenu === 'help' ? null : 'help')}
-          aria-label="Help"
-          className={`w-11 h-11 rounded-full flex items-center justify-center text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer ${
-            openMenu === 'help' ? 'bg-[#e8f0fe] text-[#1a73e8]' : ''
-          }`}
-        >
-          <HelpOutlineIcon className="w-[24px] h-[24px]" />
-        </button>
-
-        {/* Send Feedback */}
+    <header className="sticky top-0 z-40 flex h-[60px] w-full shrink-0 select-none items-center justify-between border-b-2 border-[#f8f9fa] bg-white pl-[7px] pr-[9px] pt-[3px] text-[#3c4043] max-[310px]:px-1 max-sm:shadow-[inset_0_3px_#f3f3f3,inset_0_-1px_#dadce0] sm:h-16 sm:border-b sm:border-[#dadce0] sm:pr-4 sm:pt-0">
+      <div className="flex items-center gap-[13px] max-[350px]:gap-1.5">
         <button
           type="button"
           onClick={() => {
             setOpenMenu(null);
-            onOpenFeedback();
+            onToggleSidebar();
           }}
-          aria-label="Send feedback"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-[#3c4043] hover:bg-[#f1f3f4] transition-colors cursor-pointer"
+          aria-label="Main menu"
+          aria-expanded={menuExpanded}
+          aria-controls="main-navigation"
+          className="w-11 h-11 rounded-full flex items-center justify-center text-[#3c4043] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition-colors cursor-pointer"
         >
-          <FeedbackOutlineIcon className="w-[23px] h-[23px]" />
+          <MenuIcon />
+        </button>
+
+        <AdMobWordmark onClick={() => onNavigate('home')} />
+      </div>
+
+      <div ref={menuContainerRef} className="relative flex shrink-0 items-center gap-[3px] sm:gap-2">
+        <button
+          type="button"
+          onClick={() => setOpenMenu(openMenu === 'notifications' ? null : 'notifications')}
+          aria-label={`Notifications, ${unreadCount} unread`}
+          aria-expanded={openMenu === 'notifications'}
+          className={`flex size-11 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#f1f3f4] ${
+            openMenu === 'notifications' ? 'bg-[#e8f0fe] text-[#1a73e8]' : ''
+          }`}
+        >
+          <NotificationsOutlineIcon />
         </button>
 
         {/* Google Account Avatar */}
@@ -173,15 +148,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-label="Google Account"
           aria-expanded={openMenu === 'account'}
           title={`${preferences.displayName} (${preferences.email})`}
-          className="ml-1 w-10 h-10 rounded-full flex items-center justify-center hover:ring-4 hover:ring-[#f1f3f4] transition-all cursor-pointer"
+          className="flex size-11 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#f1f3f4]"
         >
-          <AccountAvatar photo={preferences.photo} className="w-[34px] h-[34px]" />
+          <AccountAvatar photo={preferences.photo} fallback={toolbarAccount} className="size-[35.5px]" />
         </button>
 
         {/* Notifications Popover */}
         {openMenu === 'notifications' && (
-          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[380px] bg-white rounded-lg border border-[#dadce0] shadow-xl overflow-hidden z-50">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#e8eaed]">
+          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[380px] max-h-[calc(100dvh-80px)] bg-white rounded-lg border border-[#dadce0] shadow-xl overflow-y-auto z-50">
+            <div className="flex flex-wrap items-center justify-between gap-1 px-4 py-3 border-b border-[#e8eaed]">
               <div className="flex items-center gap-2">
                 <h3 className="font-google-sans text-[16px] font-medium text-[#202124]">
                   Notifications
@@ -202,7 +177,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
               )}
             </div>
-            <div className="max-h-[400px] overflow-y-auto divide-y divide-[#f1f3f4]">
+            <div className="max-h-[min(400px,calc(100dvh-158px))] overflow-y-auto divide-y divide-[#f1f3f4]">
               {notifications.map((item) => (
                 <div
                   key={item.id}
@@ -266,13 +241,15 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Help Popover */}
         {openMenu === 'help' && (
-          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[340px] bg-white rounded-lg border border-[#dadce0] shadow-xl overflow-hidden z-50">
+          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[340px] max-h-[calc(100dvh-80px)] bg-white rounded-lg border border-[#dadce0] shadow-xl overflow-y-auto z-50">
             <div className="px-4 py-3 border-b border-[#e8eaed]">
               <h3 className="font-google-sans text-[16px] font-medium text-[#202124] mb-2.5">
                 Help
               </h3>
               <input
                 type="text"
+                autoFocus
+                aria-label="Search help"
                 value={helpQuery}
                 onChange={(e) => setHelpQuery(e.target.value)}
                 placeholder="Describe your issue"
@@ -371,6 +348,25 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="w-full text-left px-3 py-2 rounded-md text-[13px] text-[#1a73e8] font-medium hover:bg-[#f1f6fe] cursor-pointer"
               >
                 Publisher data
+              </button>
+            </div>
+            <div className="mt-2 flex items-center justify-around border-t border-[#e8eaed] pt-2 text-[13px] text-[#3c4043]">
+              <button
+                type="button"
+                onClick={() => setOpenMenu('help')}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 hover:bg-[#f1f3f4]"
+              >
+                <HelpOutlineIcon className="size-[18px]" /> Help
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenFeedback();
+                }}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 hover:bg-[#f1f3f4]"
+              >
+                <FeedbackOutlineIcon className="size-[18px]" /> Send feedback
               </button>
             </div>
           </div>

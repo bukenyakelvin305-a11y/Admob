@@ -14,6 +14,8 @@ import { AdMobApp, AdMobRoute } from '../types';
 interface AppsViewProps {
   mode: 'list' | 'create';
   apps: AdMobApp[];
+  currentApp: AdMobApp;
+  onSelectApp: (id: string) => void;
   onAddApp: (app: AdMobApp) => void;
   onNavigate: (route: AdMobRoute) => void;
 }
@@ -21,14 +23,13 @@ interface AppsViewProps {
 export const AppsView: React.FC<AppsViewProps> = ({
   mode,
   apps,
+  currentApp,
+  onSelectApp,
   onAddApp,
   onNavigate,
 }) => {
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [selectedAppId, setSelectedAppId] = useState<string>(
-    apps[0]?.id || 'app-football-live-scores'
-  );
 
   // Add app wizard state
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -361,9 +362,6 @@ export const AppsView: React.FC<AppsViewProps> = ({
       app.appId.toLowerCase().includes(search.toLowerCase())
   );
 
-  const activeApp =
-    apps.find((a) => a.id === selectedAppId) || apps[0] || null;
-
   return (
     <div className="min-h-[calc(100vh-64px)] bg-[#f8f9fa]">
       <div className="sticky top-[60px] sm:top-[64px] z-30 bg-[#f8f9fa] px-5 sm:px-6 lg:px-8 pt-5 pb-4">
@@ -418,12 +416,12 @@ export const AppsView: React.FC<AppsViewProps> = ({
                 ) : (
                   <div className="divide-y divide-[#e8eaed]">
                     {filteredApps.map((app) => {
-                      const isSelected = activeApp?.id === app.id;
+                      const isSelected = currentApp.id === app.id;
                       const isFootball = app.id === 'app-football-live-scores';
                       return (
                         <div
                           key={app.id}
-                          onClick={() => setSelectedAppId(app.id)}
+                          onClick={() => onSelectApp(app.id)}
                           className={`grid grid-cols-[2.2fr_1fr_2.2fr_1.1fr_0.9fr] items-center px-4 sm:px-6 py-3.5 text-[13px] text-[#202124] cursor-pointer transition-colors ${
                             isSelected ? 'bg-[#f8fbff]' : 'hover:bg-[#f8f9fa]'
                           }`}
@@ -502,7 +500,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
             </div>
           </section>
 
-          {activeApp && <AdUnitsPanel app={activeApp} />}
+          <AdUnitsPanel app={currentApp} />
         </div>
       </div>
     </div>

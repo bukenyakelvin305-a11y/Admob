@@ -31,6 +31,7 @@ interface HomeViewProps {
   onChangeDateRange: (range: DateRangePreset) => void;
   publisherData: PublisherDataState;
   apps: AdMobApp[];
+  onOpenApp: (id: string) => void;
   onNavigate: (route: AdMobRoute) => void;
   onOpenLegal: (type: 'privacy' | 'terms') => void;
 }
@@ -72,6 +73,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onChangeDateRange,
   publisherData,
   apps,
+  onOpenApp,
   onNavigate,
   onOpenLegal,
 }) => {
@@ -303,7 +305,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       return (
                         <div
                           key={app.id}
-                          onClick={() => onNavigate('apps')}
+                          onClick={() => onOpenApp(app.id)}
                           className={`grid ${appColumns} items-center px-4 sm:px-6 py-3.5 text-[13px] text-[#202124] hover:bg-[#f8f9fa] transition-colors cursor-pointer`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 pr-3">

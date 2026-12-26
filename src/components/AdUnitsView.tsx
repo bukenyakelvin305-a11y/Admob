@@ -5,6 +5,8 @@ import { AddIcon, CheckCircleIcon, ContentCopyIcon, FootballAppIcon } from './Ic
 
 interface AdUnitsViewProps {
   apps: AdMobApp[];
+  currentApp: AdMobApp;
+  onSelectApp: (id: string) => void;
   onAddUnit: (appId: string, unit: AdMobAdUnit) => void;
 }
 
@@ -93,9 +95,7 @@ export function AdUnitsPanel({ app, standalone = false }: { app: AdMobApp; stand
   );
 }
 
-export function AdUnitsView({ apps, onAddUnit }: AdUnitsViewProps) {
-  const [selectedId, setSelectedId] = useState(apps[0].id);
-  const app = apps.find(item => item.id === selectedId) ?? apps[0];
+export function AdUnitsView({ apps, currentApp: app, onSelectApp, onAddUnit }: AdUnitsViewProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState('');
 
@@ -130,7 +130,7 @@ export function AdUnitsView({ apps, onAddUnit }: AdUnitsViewProps) {
           </button>
         </div>
         {apps.length > 1 && (
-          <select value={app.id} onChange={event => setSelectedId(event.target.value)} aria-label="App"
+          <select value={app.id} onChange={event => onSelectApp(event.target.value)} aria-label="App"
             className="mb-4 h-10 max-w-full cursor-pointer rounded border border-[#80868b] bg-white px-3 text-[14px]">
             {apps.map(item => <option key={item.id} value={item.id}>{item.name} ({item.platform})</option>)}
           </select>
