@@ -1,9 +1,25 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Google Sans';
+  src: url('@fontsource-variable/google-sans/files/google-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Roboto';
+  src: url('@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @layer base {
   :root {
-    --font-display: 'Google Sans', 'Plus Jakarta Sans', 'Roboto', Arial, sans-serif;
     --font-body: 'Roboto', Arial, sans-serif;
+    --font-display: 'Google Sans', var(--font-body);
   }
 
   html,
@@ -16,8 +32,48 @@
   }
 }
 
-.font-google-sans {
+.font-google-sans,
+.metric-value {
   font-family: var(--font-display);
+}
+
+.metric-value {
+  font-weight: 400;
+  font-variant-numeric: lining-nums proportional-nums;
+  letter-spacing: normal;
+}
+
+.ugx-activity {
+  container-type: inline-size;
+}
+
+.ugx-activity .activity-numbers {
+  flex: 1 1 auto;
+}
+
+.ugx-activity [role='img'] {
+  flex: 0 0 30%;
+}
+
+@container (width < 221px) {
+  .ugx-activity .activity-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 30%;
+    gap: 2px 4px;
+  }
+
+  .ugx-activity .activity-numbers {
+    display: contents;
+  }
+
+  .ugx-activity .metric-value {
+    grid-column: 1 / -1;
+    line-height: 30px;
+  }
+
+  .ugx-activity .activity-numbers .tabular-nums {
+    margin-top: 0;
+  }
 }
 
 .font-roboto {

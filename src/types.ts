@@ -2,6 +2,7 @@ export type AdMobRoute =
   | 'home'
   | 'apps'
   | 'apps-create'
+  | 'ad-units'
   | 'reports'
   | 'mediation'
   | 'campaigns'
@@ -10,6 +11,7 @@ export type AdMobRoute =
   | 'privacy'
   | 'payments'
   | 'settings'
+  | 'labs'
   | 'publisher-data';
 
 export type DateRangePreset =
@@ -39,7 +41,6 @@ export interface AdMobApp {
   storeListed: boolean;
   approvalStatus: 'Getting ready' | 'Ready';
   adUnits: AdMobAdUnit[];
-  adUnitsCount: number;
   createdAt: string;
 }
 
@@ -72,14 +73,9 @@ export interface PaymentProfile {
   paymentMethodVerified: boolean;
 }
 
-export interface DailyMetricRow {
+export interface DailyMetricRow extends MetricSummary {
   id: string;
   dateLabel: string;
-  earnings: number;
-  requests: number;
-  impressions: number;
-  matchRate: number;
-  ecpm: number;
 }
 
 export interface MetricSummary {
@@ -106,5 +102,6 @@ export interface PublisherDataState {
   activityCurrent: MetricSummary;
   activityPrevious: MetricSummary;
   dailyRows: DailyMetricRow[];
+  previousDailyRows: DailyMetricRow[];
   countryShares: CountryShare[];
 }

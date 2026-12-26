@@ -1,14 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
+import { PublisherProvider, usePublisher } from './PublisherPreferences';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { HomeView } from './components/HomeView';
 import { AppsView } from './components/AppsView';
+import { AdUnitsView } from './components/AdUnitsView';
 import { ReportsView } from './components/ReportsView';
 import { PaymentsView } from './components/PaymentsView';
 import { PublisherDataView } from './components/PublisherDataView';
 import { SecondaryViews } from './components/SecondaryViews';
 import { FeedbackModal, LearnMoreModal, LegalModal } from './components/Modals';
 import {
+  AdMobAdUnit,
   AdMobApp,
   AdMobNotification,
   AdMobRoute,
@@ -17,7 +20,6 @@ import {
   PublisherDataState,
 } from './types';
 import {
-  ACCOUNT_EMAIL,
   INITIAL_APPS,
   INITIAL_PAYMENT_PROFILE,
   PUBLISHER_ID,
@@ -29,6 +31,7 @@ const ROUTE_TO_HASH: Record<AdMobRoute, string> = {
   home: '#/v2/home',
   apps: '#/v2/apps',
   'apps-create': '#/v2/apps/create',
+  'ad-units': '#/v2/ad-units',
   reports: '#/v2/reports',
   mediation: '#/v2/mediation',
   campaigns: '#/v2/campaigns',
@@ -37,6 +40,7 @@ const ROUTE_TO_HASH: Record<AdMobRoute, string> = {
   privacy: '#/v2/privacy-and-messaging',
   payments: '#/v2/payments',
   settings: '#/v2/settings',
+  labs: '#/v2/labs',
   'publisher-data': '#/v2/publisher-data',
 };
 
@@ -48,6 +52,22 @@ const HASH_TO_ROUTE: Record<string, AdMobRoute> = Object.entries(ROUTE_TO_HASH).
   {} as Record<string, AdMobRoute>
 );
 
+const APPS_KEY = 'admob_v2_apps_v1';
+
+function loadApps(): AdMobApp[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(APPS_KEY) ?? 'null');
+    if (Array.isArray(saved) && saved[0]?.id === INITIAL_APPS[0].id &&
+        saved[0].adUnits?.[0]?.id === INITIAL_APPS[0].adUnits[0].id &&
+        saved.every(app => typeof app?.name === 'string' && Array.isArray(app.adUnits))) {
+      return saved;
+    }
+  } catch {
+    // Use the built-in app when storage is blocked or unreadable.
+  }
+  return INITIAL_APPS;
+}
+
 function getRouteFromHash(): AdMobRoute {
   const hash = window.location.hash;
   if (hash && HASH_TO_ROUTE[hash]) {
@@ -56,7 +76,7 @@ function getRouteFromHash(): AdMobRoute {
   return 'home';
 }
 
-const INITIAL_NOTIFICATIONS: AdMobNotification[] = [
+const accountNotifications = (email: string): AdMobNotification[] => [
   {
     id: 'notif-1',
     title: 'Your app "Football live scores" is ready to serve ads',
@@ -71,7 +91,7 @@ const INITIAL_NOTIFICATIONS: AdMobNotification[] = [
   {
     id: 'notif-2',
     title: 'Payment method verified',
-    description: `Wire transfer to bank account •••• 4821 is set as your primary payment method for ${ACCOUNT_EMAIL}.`,
+    description: `Wire transfer to bank account •••• 4821 is set as your primary payment method for ${email}.`,
     timestamp: '4 days ago',
     unread: true,
     severity: 'success',
@@ -102,24 +122,44 @@ const INITIAL_NOTIFICATIONS: AdMobNotification[] = [
 ];
 
 export function App() {
+  return <PublisherProvider><Dashboard /></PublisherProvider>;
+}
+
+function Dashboard() {
+  const { preferences } = usePublisher();
   const [activeRoute, setActiveRoute] = useState<AdMobRoute>(() => getRouteFromHash());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(true);
   const [dateRange, setDateRange] = useState<DateRangePreset>(
     'Last 7 days vs previous 7 days'
   );
-  const [notifications, setNotifications] =
-    useState<AdMobNotification[]>(INITIAL_NOTIFICATIONS);
-  const [paymentProfile, setPaymentProfile] = useState<PaymentProfile>(
-    INITIAL_PAYMENT_PROFILE
-  );
-  const [apps, setApps] = useState<AdMobApp[]>(INITIAL_APPS);
+  const [readIds, setReadIds] = useState<string[]>([]);
+  const notifications = accountNotifications(preferences.email).map(item => ({
+    ...item, unread: item.unread && !readIds.includes(item.id),
+  }));
+  const [paymentEdits, setPaymentEdits] = useState<Partial<PaymentProfile>>({});
+  const paymentProfile = {
+    ...INITIAL_PAYMENT_PROFILE,
+    ...paymentEdits,
+    fullName: paymentEdits.fullName || preferences.displayName,
+    email: preferences.email,
+  };
+  const [apps, setApps] = useState<AdMobApp[]>(loadApps);
   const [publisherData, setPublisherData] = useState<PublisherDataState>(() =>
     loadPublisherData()
   );
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [learnMoreOpen, setLearnMoreOpen] = useState(false);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+
+  useEffect(() => {
+    if (apps === INITIAL_APPS) return;
+    try {
+      localStorage.setItem(APPS_KEY, JSON.stringify(apps));
+    } catch {
+      // The session still works without persistent browser storage.
+    }
+  }, [apps]);
 
   // Initialize hash to #/v2/home on first load & listen for browser back/forward
   useEffect(() => {
@@ -136,7 +176,7 @@ export function App() {
 
   const handleUpdatePublisherData = useCallback((next: PublisherDataState) => {
     setPublisherData(next);
-    savePublisherData(next);
+    return savePublisherData(next);
   }, []);
 
   const handleNavigate = useCallback((route: AdMobRoute) => {
@@ -157,21 +197,29 @@ export function App() {
   };
 
   const handleMarkAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    setReadIds(notifications.map(item => item.id));
   };
 
   const handleMarkRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
-    );
+    setReadIds(ids => ids.includes(id) ? ids : [...ids, id]);
   };
 
   const handleAddApp = (newApp: AdMobApp) => {
     setApps((prev) => [...prev, newApp]);
   };
 
+  const handleAddUnit = (appId: string, unit: AdMobAdUnit) => {
+    setApps(prev => prev.map(app => app.id === appId
+      ? { ...app, adUnits: [...app.adUnits, unit] }
+      : app
+    ));
+  };
+
   const handleSavePaymentProfile = (profile: PaymentProfile) => {
-    setPaymentProfile(profile);
+    setPaymentEdits({
+      ...profile,
+      fullName: profile.fullName === preferences.displayName ? undefined : profile.fullName,
+    });
   };
 
   return (
@@ -217,6 +265,10 @@ export function App() {
             />
           )}
 
+          {activeRoute === 'ad-units' && (
+            <AdUnitsView apps={apps} onAddUnit={handleAddUnit} />
+          )}
+
           {activeRoute === 'reports' && (
             <ReportsView
               dateRange={dateRange}
@@ -246,10 +298,11 @@ export function App() {
           {activeRoute !== 'home' &&
             activeRoute !== 'apps' &&
             activeRoute !== 'apps-create' &&
+            activeRoute !== 'ad-units' &&
             activeRoute !== 'reports' &&
             activeRoute !== 'payments' &&
             activeRoute !== 'publisher-data' && (
-              <SecondaryViews route={activeRoute} onNavigate={handleNavigate} />
+              <SecondaryViews route={activeRoute} primaryApp={apps[0]} onNavigate={handleNavigate} />
             )}
         </main>
       </div>
