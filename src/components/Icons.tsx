@@ -4,57 +4,25 @@ interface IconProps {
   className?: string;
 }
 
+const adMobLogo = new URL('../assets/admob.svg?inline', import.meta.url).href;
+const accountAvatar = new URL('../assets/account-avatar.svg?inline', import.meta.url).href;
+
 export const AdMobLogoMark: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
-  <svg
-    viewBox="0 0 48 48"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-label="Google AdMob"
-  >
-    {/* Yellow top-right curve & right stem */}
-    <path
-      d="M23.5 9.5C31.232 9.5 37.5 15.768 37.5 23.5V30.5"
-      stroke="#FBBC04"
-      strokeWidth="8.2"
-      strokeLinecap="round"
-    />
-    {/* Red left-to-bottom C arc */}
-    <path
-      d="M23.5 37.5C15.768 37.5 9.5 31.232 9.5 23.5C9.5 15.768 15.768 9.5 23.5 9.5"
-      stroke="#EA4335"
-      strokeWidth="8.2"
-      strokeLinecap="round"
-    />
-    {/* Subtle warm overlap at top join for authentic AdMob depth */}
-    <path
-      d="M21 9.75C22.6 9.45 24.4 9.45 26 9.75"
-      stroke="#F29900"
-      strokeWidth="8.2"
-      strokeLinecap="round"
-      opacity="0.55"
-    />
-    {/* Blue bottom-right dot */}
-    <circle cx="37.5" cy="37.8" r="4.3" fill="#4285F4" />
-  </svg>
+  <img src={adMobLogo} alt="Google AdMob" className={className} />
 );
 
-export const GoogleBlueAvatar: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
-  <svg
-    viewBox="0 0 36 36"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <clipPath id="admob-avatar-clip">
-      <circle cx="18" cy="18" r="18" />
-    </clipPath>
-    <g clipPath="url(#admob-avatar-clip)">
-      <circle cx="18" cy="18" r="18" fill="#AECBFA" />
-      <circle cx="18" cy="13.5" r="5.6" fill="#528FF5" />
-      <ellipse cx="18" cy="31.5" rx="11.5" ry="9.5" fill="#528FF5" />
-    </g>
+export const AccountAvatar: React.FC<IconProps & { photo: string | null }> = ({ photo, className = 'w-8 h-8' }) => (
+  <img
+    src={photo || accountAvatar}
+    alt="Account profile picture"
+    className={`shrink-0 rounded-full object-cover ${className}`}
+    onError={event => { if (event.currentTarget.src !== accountAvatar) event.currentTarget.src = accountAvatar; }}
+  />
+);
+
+export const LabsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M19.8 18.4 14 10.67V6.5l1.35-1.69c.26-.33.03-.81-.39-.81H9.04c-.42 0-.65.48-.39.81L10 6.5v4.17L4.2 18.4c-.49.66-.02 1.6.8 1.6h14c.82 0 1.29-.94.8-1.6z" />
   </svg>
 );
 
@@ -109,6 +77,12 @@ export const HomeNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
 export const AppsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z" />
+  </svg>
+);
+
+export const AdUnitsNavIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M17 1H7c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2zm0 18H7V5h10v14zM8 6h8v2H8z" />
   </svg>
 );
 

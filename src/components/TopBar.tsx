@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   AdMobLogoMark,
-  GoogleBlueAvatar,
+  AccountAvatar,
   MenuIcon,
   NotificationsOutlineIcon,
   HelpOutlineIcon,
@@ -12,11 +12,8 @@ import {
   ContentCopyIcon,
 } from './Icons';
 import { AdMobNotification, AdMobRoute } from '../types';
-import {
-  ACCOUNT_DISPLAY_NAME,
-  ACCOUNT_EMAIL,
-  PUBLISHER_ID,
-} from '../utils/publisherData';
+import { usePublisher } from '../PublisherPreferences';
+import { PUBLISHER_ID } from '../utils/publisherData';
 
 interface TopBarProps {
   onToggleSidebar: () => void;
@@ -37,6 +34,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenFeedback,
   onOpenLearnMore,
 }) => {
+  const { preferences } = usePublisher();
   const [openMenu, setOpenMenu] = useState<'notifications' | 'help' | 'account' | null>(null);
   const [helpQuery, setHelpQuery] = useState('');
   const [copiedPubId, setCopiedPubId] = useState(false);
@@ -66,7 +64,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       title: 'Manage your banner ad units in AdMob',
       action: () => {
         setOpenMenu(null);
-        onNavigate('apps');
+        onNavigate('ad-units');
       },
     },
     {
@@ -99,9 +97,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 h-[60px] sm:h-[64px] w-full bg-white border-b border-[#dadce0] px-2 sm:px-4 flex items-center justify-between select-none">
+    <header className="sticky top-0 z-40 h-[60px] sm:h-[64px] w-full bg-white border-b border-[#dadce0] px-4 max-[360px]:px-2 flex items-center justify-between select-none">
       {/* Left: Hamburger + AdMob Logo */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-4 sm:gap-3">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -173,9 +171,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={() => setOpenMenu(openMenu === 'account' ? null : 'account')}
           aria-label="Google Account"
+          aria-expanded={openMenu === 'account'}
+          title={`${preferences.displayName} (${preferences.email})`}
           className="ml-1 w-10 h-10 rounded-full flex items-center justify-center hover:ring-4 hover:ring-[#f1f3f4] transition-all cursor-pointer"
         >
-          <GoogleBlueAvatar className="w-[34px] h-[34px]" />
+          <AccountAvatar photo={preferences.photo} className="w-[34px] h-[34px]" />
         </button>
 
         {/* Notifications Popover */}
@@ -237,7 +237,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                           <span className="w-2 h-2 rounded-full bg-[#1a73e8] shrink-0 mt-1.5" />
                         )}
                       </div>
-                      <p className="text-[13px] text-[#5f6368] mt-1 leading-relaxed">
+                      <p className="text-[13px] text-[#5f6368] mt-1 leading-relaxed wrap-anywhere">
                         {item.description}
                       </p>
                       <div className="flex items-center justify-between mt-2">
@@ -315,13 +315,13 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Account Popover */}
         {openMenu === 'account' && (
-          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[320px] bg-white rounded-xl border border-[#dadce0] shadow-xl p-4 z-50">
+          <div className="absolute right-0 top-[54px] w-[calc(100vw-24px)] max-w-[320px] max-h-[calc(100dvh-80px)] overflow-y-auto bg-white rounded-xl border border-[#dadce0] shadow-xl p-4 z-50">
             <div className="flex flex-col items-center text-center pb-4 border-b border-[#e8eaed]">
-              <GoogleBlueAvatar className="w-16 h-16 mb-2.5" />
-              <p className="font-google-sans text-[16px] font-medium text-[#202124]">
-                {ACCOUNT_DISPLAY_NAME}
+              <AccountAvatar photo={preferences.photo} className="w-16 h-16 mb-2.5" />
+              <p className="font-google-sans text-[16px] font-medium text-[#202124] wrap-anywhere">
+                {preferences.displayName}
               </p>
-              <p className="text-[13px] text-[#5f6368]">{ACCOUNT_EMAIL}</p>
+              <p className="text-[13px] text-[#5f6368] wrap-anywhere">{preferences.email}</p>
               <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e6f4ea] text-[#137333] text-[11px] font-medium">
                 <CheckCircleIcon className="w-3.5 h-3.5" />
                 <span>Account approved</span>

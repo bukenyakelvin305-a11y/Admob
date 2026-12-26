@@ -3,6 +3,7 @@ import {
   AdMobLogoMark,
   HomeNavIcon,
   AppsNavIcon,
+  AdUnitsNavIcon,
   ReportsNavIcon,
   MediationNavIcon,
   CampaignsNavIcon,
@@ -11,6 +12,7 @@ import {
   PrivacyNavIcon,
   PaymentsNavIcon,
   SettingsNavIcon,
+  LabsNavIcon,
   TuneNavIcon,
   CloseIcon,
   AddIcon,
@@ -44,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navItems: NavItemConfig[] = [
     { route: 'home', label: 'Home', icon: HomeNavIcon },
     { route: 'apps', label: 'Apps', icon: AppsNavIcon },
+    { route: 'ad-units', label: 'Ad units', icon: AdUnitsNavIcon },
     { route: 'reports', label: 'Reports', icon: ReportsNavIcon },
     { route: 'mediation', label: 'Mediation', icon: MediationNavIcon },
     { route: 'campaigns', label: 'Campaigns', icon: CampaignsNavIcon, dividerAfter: true },
@@ -51,7 +54,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { route: 'blocking', label: 'Blocking controls', icon: BlockingNavIcon },
     { route: 'privacy', label: 'Privacy & messaging', icon: PrivacyNavIcon, dividerAfter: true },
     { route: 'payments', label: 'Payments', icon: PaymentsNavIcon },
-    { route: 'settings', label: 'Settings', icon: SettingsNavIcon, dividerAfter: true },
+    { route: 'settings', label: 'Settings', icon: SettingsNavIcon },
+    { route: 'labs', label: 'Labs', icon: LabsNavIcon, dividerAfter: true },
     { route: 'publisher-data', label: 'Publisher data', icon: TuneNavIcon },
   ];
 
@@ -73,6 +77,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               onClick={() => handleSelect(item.route)}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
               title={!expanded ? item.label : undefined}
               className={`w-full flex items-center gap-4 h-[44px] pl-5 pr-4 rounded-r-full text-[14px] font-medium transition-colors cursor-pointer ${
                 isActive

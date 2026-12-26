@@ -5,22 +5,24 @@ import {
   OpenInNewIcon,
 } from './Icons';
 import { RocketEmptyStateIllustration } from './Illustrations';
-import { AdMobRoute } from '../types';
+import { AdMobApp, AdMobRoute } from '../types';
+import { usePublisher } from '../PublisherPreferences';
 import {
-  ACCOUNT_EMAIL,
   ADSENSE_CUSTOMER_ID,
   PUBLISHER_ID,
 } from '../utils/publisherData';
 
 interface SecondaryViewProps {
+  primaryApp: AdMobApp;
   route: Exclude<
     AdMobRoute,
-    'home' | 'apps' | 'apps-create' | 'reports' | 'payments' | 'publisher-data'
+    'home' | 'apps' | 'apps-create' | 'ad-units' | 'reports' | 'payments' | 'publisher-data'
   >;
   onNavigate: (route: AdMobRoute) => void;
 }
 
-export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate }) => {
+export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, primaryApp, onNavigate }) => {
+  const { preferences, updatePreferences, money, storageError } = usePublisher();
   const [blockedCategories, setBlockedCategories] = useState<Record<string, boolean>>({
     'Gambling & Betting': true,
     'Alcohol': false,
@@ -94,6 +96,7 @@ export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate
   }
 
   if (route === 'policy') {
+    const activeUnits = primaryApp.adUnits.filter(unit => unit.status === 'Active');
     return (
       <PageShell title="Policy center">
         <div className="space-y-4">
@@ -117,8 +120,8 @@ export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate
               <div className="py-3 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-[#202124] font-medium">Payment information</p>
-                  <p className="text-[13px] text-[#5f6368]">
-                    Wire transfer payment method verified for {ACCOUNT_EMAIL}
+                  <p className="text-[13px] text-[#5f6368] wrap-anywhere">
+                    Wire transfer payment method verified for {preferences.email}
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#e6f4ea] text-[#137333] shrink-0">
@@ -132,7 +135,9 @@ export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate
                     App approval — Football live scores
                   </p>
                   <p className="text-[13px] text-[#5f6368]">
-                    Linked to Google Play · 1 active Banner ad unit
+                    Linked to Google Play · {activeUnits.length === 1
+                      ? `1 active ${activeUnits[0].format} ad unit`
+                      : `${activeUnits.length} active ad units`}
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#e6f4ea] text-[#137333] shrink-0">
@@ -269,14 +274,68 @@ export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate
     );
   }
 
+  if (route === 'labs') {
+    const experiments = [
+      {
+        key: 'compareReports',
+        title: 'Compare periods on report charts',
+        description: 'Show the previous period as a faded line behind the current period.',
+      },
+      {
+        key: 'compactTables',
+        title: 'Compact report tables',
+        description: 'Reduce the space between rows to see more of your report at once.',
+      },
+    ] as const;
+
+    return (
+      <PageShell title="Labs">
+        <section className="admob-card divide-y divide-[#e8eaed] overflow-hidden">
+          <div className="px-5 py-4 sm:px-6">
+            <h2 className="font-google-sans text-[18px]">Reporting experiments</h2>
+            <p className="mt-1 text-[13px] text-[#5f6368]">
+              {storageError ? 'Browser storage is unavailable. Changes will last for this session only.' : 'Try experimental features in this browser. You can turn them off at any time.'}
+            </p>
+          </div>
+          {experiments.map(({ key, title, description }) => (
+            <div key={key} className="flex items-center justify-between gap-5 px-5 py-5 sm:px-6">
+              <div>
+                <h3 id={`${key}-title`} className="text-[14px] font-medium">{title}</h3>
+                <p id={`${key}-description`} className="mt-1 text-[13px] text-[#5f6368]">{description}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preferences[key]}
+                aria-labelledby={`${key}-title`}
+                aria-describedby={`${key}-description`}
+                onClick={() => updatePreferences({ [key]: !preferences[key] })}
+                className="flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-[#bdc1c6] transition-colors aria-checked:bg-[#1a73e8] focus-visible:outline-[#1a73e8]"
+              >
+                <span className={`size-4 rounded-full bg-white shadow transition-transform ${preferences[key] ? 'translate-x-6' : 'translate-x-1'}`} />
+              </button>
+            </div>
+          ))}
+          <div className="px-3 py-3 sm:px-4">
+            <button type="button" onClick={() => onNavigate('reports')}
+              className="cursor-pointer rounded px-2 py-1.5 text-[14px] font-medium text-[#1a73e8] transition-colors hover:bg-[#f1f6fe]">
+              View report
+            </button>
+          </div>
+        </section>
+      </PageShell>
+    );
+  }
+
   // Settings View
   const accountRows = [
-    { key: 'email', label: 'Account email', value: ACCOUNT_EMAIL, copyable: true },
+    { key: 'name', label: 'Account name', value: preferences.displayName, copyable: false },
+    { key: 'email', label: 'Account email', value: preferences.email, copyable: true },
     { key: 'status', label: 'Account status', value: 'Approved', copyable: false, badge: true },
     { key: 'pubId', label: 'Publisher ID', value: PUBLISHER_ID, copyable: true },
     { key: 'customerId', label: 'AdSense customer ID', value: ADSENSE_CUSTOMER_ID, copyable: true },
     { key: 'timezone', label: 'Reporting time zone', value: '(UTC-08:00) Los Angeles', copyable: false },
-    { key: 'currency', label: 'Reporting currency', value: 'US Dollar ($)', copyable: false },
+    { key: 'currency', label: 'Reporting currency', value: `${money.name} (${money.symbol})`, copyable: false },
     { key: 'sellerStatus', label: 'Seller information visibility', value: 'Transparent', copyable: false },
   ];
 
@@ -299,7 +358,7 @@ export const SecondaryViews: React.FC<SecondaryViewProps> = ({ route, onNavigate
               className="px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-[14px]"
             >
               <span className="text-[#5f6368]">{row.label}</span>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
                 {row.badge ? (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#e6f4ea] text-[#137333] text-[12px] font-medium">
                     <CheckCircleIcon className="w-3.5 h-3.5" />

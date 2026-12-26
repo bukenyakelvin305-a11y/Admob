@@ -8,6 +8,7 @@ import {
   FootballAppIcon,
 } from './Icons';
 import { RocketEmptyStateIllustration } from './Illustrations';
+import { AdUnitsPanel } from './AdUnitsView';
 import { AdMobApp, AdMobRoute } from '../types';
 
 interface AppsViewProps {
@@ -60,7 +61,6 @@ export const AppsView: React.FC<AppsViewProps> = ({
       storeListed,
       approvalStatus: 'Getting ready',
       adUnits: [],
-      adUnitsCount: 0,
       createdAt: new Date().toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
@@ -491,7 +491,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
                             </span>
                           </div>
                           <div className="text-[#3c4043] font-medium">
-                            {app.adUnitsCount}
+                            {app.adUnits.length}
                           </div>
                         </div>
                       );
@@ -502,80 +502,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
             </div>
           </section>
 
-          {/* Ad Units Section for Selected App (shows the Banner ad unit for Football live scores) */}
-          {activeApp && (
-            <section className="admob-card overflow-hidden">
-              <div className="px-4 sm:px-6 py-4 border-b border-[#e8eaed] flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-google-sans text-[18px] font-normal text-[#202124]">
-                    Ad units — {activeApp.name}
-                  </h2>
-                  <p className="text-[12px] text-[#5f6368] mt-0.5">
-                    {activeApp.packageName || activeApp.appId}
-                  </p>
-                </div>
-                <span className="text-[13px] text-[#5f6368]">
-                  {activeApp.adUnits.length}{' '}
-                  {activeApp.adUnits.length === 1 ? 'ad unit' : 'ad units'}
-                </span>
-              </div>
-
-              <div className="admob-table-scroll">
-                <div className="min-w-[660px]">
-                  <div className="grid grid-cols-[1.6fr_1fr_2.4fr_1fr] px-4 sm:px-6 py-3 border-b border-[#dadce0] text-[13px] font-medium text-[#3c4043]">
-                    <div>Ad unit</div>
-                    <div>Ad format</div>
-                    <div>Ad unit ID</div>
-                    <div>Status</div>
-                  </div>
-
-                  {activeApp.adUnits.length === 0 ? (
-                    <div className="px-6 py-8 text-center text-[13px] text-[#5f6368]">
-                      No ad units created for this app yet.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[#e8eaed]">
-                      {activeApp.adUnits.map((unit) => (
-                        <div
-                          key={unit.id}
-                          className="grid grid-cols-[1.6fr_1fr_2.4fr_1fr] items-center px-4 sm:px-6 py-3.5 text-[13px] text-[#202124] hover:bg-[#f8f9fa]"
-                        >
-                          <div className="font-medium text-[#202124]">{unit.name}</div>
-                          <div>
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded bg-[#e8f0fe] text-[#1967d2] text-[12px] font-medium">
-                              {unit.format}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 font-mono text-[12px] text-[#5f6368]">
-                            <span className="truncate">{unit.adUnitId}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(unit.adUnitId)}
-                              className="text-[#5f6368] hover:text-[#1a73e8] shrink-0 cursor-pointer"
-                              title="Copy Ad unit ID"
-                            >
-                              <ContentCopyIcon className="w-3.5 h-3.5" />
-                            </button>
-                            {copiedId === unit.adUnitId && (
-                              <span className="text-[11px] text-[#188038] font-sans">
-                                Copied
-                              </span>
-                            )}
-                          </div>
-                          <div>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium bg-[#e6f4ea] text-[#137333]">
-                              <CheckCircleIcon className="w-3.5 h-3.5" />
-                              {unit.status}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </section>
-          )}
+          {activeApp && <AdUnitsPanel app={activeApp} />}
         </div>
       </div>
     </div>

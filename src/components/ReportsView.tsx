@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { CalendarIcon } from './Icons';
 import { RocketEmptyStateIllustration } from './Illustrations';
+import { MetricValue } from './MetricValue';
+import { usePublisher } from '../PublisherPreferences';
+import { allocationPrecision } from '../utils/currency';
 import { AdMobApp, DateRangePreset, PublisherDataState } from '../types';
 import {
-  formatCurrency,
+  distribute,
   formatInteger,
   formatPercent,
   resolveDateRangeData,
@@ -19,6 +22,7 @@ interface ReportsViewProps {
 type ReportMetricKey = 'earnings' | 'requests' | 'impressions' | 'matchRate' | 'ecpm';
 
 const DIMENSIONS = ['Date', 'App', 'Ad unit', 'Country', 'Format'] as const;
+const EMPTY_METRICS = { earnings: 0, requests: 0, impressions: 0, matchRate: 0, ecpm: 0 };
 
 interface BreakdownRow {
   key: string;
@@ -41,12 +45,30 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [activeDimension, setActiveDimension] =
     useState<(typeof DIMENSIONS)[number]>('Date');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(700);
+  const { money, preferences: { compareReports, compactTables } } = usePublisher();
+  const { formatCurrency } = money;
+  const rowPadding = compactTables ? 'py-1.5' : 'py-3';
+  const columns = money.code === 'UGX'
+    ? 'grid-cols-[1.6fr_1.2fr_1fr_1fr_1fr_1fr]'
+    : 'grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr]';
 
-  const resolved = resolveDateRangeData(publisherData, dateRange);
-  const { current, dailyRows } = resolved;
+  // Fit the plot to its container without stretching the axis numerals.
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const measure = () => setChartWidth(chart.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, []);
+
+  const { current, dailyRows, previousDailyRows } = resolveDateRangeData(publisherData, dateRange);
 
   const primaryApp = apps[0];
-  const primaryAdUnit = primaryApp?.adUnits[0];
+  const primaryAdUnit = primaryApp.adUnits[0];
 
   const reportMetrics: Array<{ key: ReportMetricKey; label: string; value: string }> = [
     {
@@ -84,37 +106,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // Chart calculations
   const chartValues = dailyRows.map((row) => row[selectedMetric]);
-  const rawMax = chartValues.length > 0 ? Math.max(...chartValues) : 0;
-
-  let yMax = 1;
-  if (selectedMetric === 'matchRate') {
-    yMax = rawMax > 0 ? 100 : 100;
-  } else if (rawMax > 0) {
-    yMax = rawMax * 1.18;
-  } else if (selectedMetric === 'requests' || selectedMetric === 'impressions') {
-    yMax = 10;
-  } else {
-    yMax = 1;
-  }
-
-  const leftPad = 56;
-  const rightPad = 684;
-  const topPad = 24;
-  const bottomPad = 146;
+  const previousValues = compareReports ? previousDailyRows.map(row => row[selectedMetric]) : [];
+  const rawMax = Math.max(0, ...chartValues, ...previousValues);
+  const currencyAxis = selectedMetric === 'earnings' || selectedMetric === 'ecpm';
+  const yMax = selectedMetric === 'matchRate' ? 100 : rawMax * 1.18 || (currencyAxis ? 1 : 10);
+  const leftPad = currencyAxis ? Math.max(56, 8 + formatCurrency(yMax).length * 7) : 56;
+  const rightPad = chartWidth - 18;
+  const topPad = 28;
+  const bottomPad = 168;
   const plotHeight = bottomPad - topPad;
   const plotWidth = rightPad - leftPad;
+  const compactDates = plotWidth < (dailyRows.length - 1) * 42;
 
-  const chartPoints = dailyRows.map((row, idx) => {
-    const val = row[selectedMetric];
-    const x =
-      dailyRows.length === 1
-        ? (leftPad + rightPad) / 2
-        : leftPad + (idx * plotWidth) / (dailyRows.length - 1);
-    const y = bottomPad - (Math.min(val, yMax) / yMax) * plotHeight;
-    return { x, y, val, label: row.dateLabel };
-  });
-
-  const polylineStr = chartPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const xAt = (idx: number, count: number) => leftPad + plotWidth * (count === 1 ? 0.5 : idx / (count - 1));
+  const yAt = (value: number) => bottomPad - (Math.min(value, yMax) / yMax) * plotHeight;
+  const chartPoints = dailyRows.map((row, idx) => ({
+    x: xAt(idx, dailyRows.length), y: yAt(chartValues[idx]), val: chartValues[idx], label: row.dateLabel,
+  }));
+  const makeLine = (values: number[]) => {
+    const series = values.length === 1 ? [values[0], values[0]] : values;
+    return series.map((n, i) => `${xAt(i, series.length).toFixed(1)},${yAt(n).toFixed(1)}`).join(' ');
+  };
+  const polylineStr = makeLine(chartValues);
   const areaStr =
     chartPoints.length > 1
       ? `${leftPad},${bottomPad} ${polylineStr} ${rightPad},${bottomPad}`
@@ -146,83 +159,51 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
 
     if (activeDimension === 'App') {
-      return apps.map((app) => {
-        const isPrimary = app.id === 'app-football-live-scores';
-        return {
-          key: app.id,
-          label: app.name,
-          sublabel: app.platform,
-          earnings: isPrimary ? current.earnings : 0,
-          requests: isPrimary ? current.requests : 0,
-          impressions: isPrimary ? current.impressions : 0,
-          matchRate: isPrimary ? current.matchRate : 0,
-          ecpm: isPrimary ? current.ecpm : 0,
-        };
-      });
+      return apps.map(app => ({
+        key: app.id,
+        label: app.name,
+        sublabel: app.platform,
+        ...(app === primaryApp ? current : EMPTY_METRICS),
+      }));
     }
 
+    // New units start without activity; existing earnings belong to the original banner.
     if (activeDimension === 'Ad unit') {
-      return [
-        {
-          key: primaryAdUnit?.id || 'banner-unit',
-          label: primaryAdUnit?.name || 'Banner',
-          sublabel: `${primaryApp?.name || 'Football live scores'} · Banner`,
-          earnings: current.earnings,
-          requests: current.requests,
-          impressions: current.impressions,
-          matchRate: current.matchRate,
-          ecpm: current.ecpm,
-        },
-      ];
+      return apps.flatMap(app => app.adUnits.map(unit => ({
+        key: unit.id,
+        label: unit.name,
+        sublabel: `${app.name} · ${unit.format}`,
+        ...(unit === primaryAdUnit ? current : EMPTY_METRICS),
+      })));
     }
 
     if (activeDimension === 'Format') {
-      return [
-        {
-          key: 'format-banner',
-          label: 'Banner',
-          sublabel: '1 active ad unit',
-          earnings: current.earnings,
-          requests: current.requests,
-          impressions: current.impressions,
-          matchRate: current.matchRate,
-          ecpm: current.ecpm,
-        },
-      ];
+      const counts = new Map<string, number>();
+      for (const unit of apps.flatMap(app => app.adUnits)) {
+        if (unit.status === 'Active') counts.set(unit.format, (counts.get(unit.format) ?? 0) + 1);
+      }
+      return Array.from(counts, ([format, count]) => ({
+        key: format,
+        label: format,
+        sublabel: `${count} active ad unit${count === 1 ? '' : 's'}`,
+        ...(format === primaryAdUnit.format ? current : EMPTY_METRICS),
+      }));
     }
 
     // Country breakdown proportionally distributed from current totals
     const shares = publisherData.countryShares;
-    const totalShare = shares.reduce((s, c) => s + c.share, 0) || 1;
     const weightedRevenueParts = shares.map((c) => c.share * c.ecpmFactor);
-    const totalWeightedRev =
-      weightedRevenueParts.reduce((a, b) => a + b, 0) || 1;
-
-    let remEarnings = current.earnings;
-    let remRequests = current.requests;
-    let remImpressions = current.impressions;
+    const weights = shares.map(c => c.share);
+    const precision = allocationPrecision(current.earnings);
+    const byRevenue = distribute(weightedRevenueParts, current.earnings, precision);
+    const byRequests = distribute(weights, current.requests);
+    const byImpressions = distribute(weights, current.impressions);
 
     return shares.map((c, idx) => {
-      const isLast = idx === shares.length - 1;
-      const shareNorm = c.share / totalShare;
-      const revNorm = weightedRevenueParts[idx] / totalWeightedRev;
-
-      const earnings = isLast
-        ? Math.max(0, Number(remEarnings.toFixed(2)))
-        : Number((current.earnings * revNorm).toFixed(2));
-      const requests = isLast
-        ? Math.max(0, remRequests)
-        : Math.round(current.requests * shareNorm);
-      const impressions = isLast
-        ? Math.max(0, remImpressions)
-        : Math.round(current.impressions * shareNorm);
-
-      remEarnings = Number((remEarnings - earnings).toFixed(2));
-      remRequests -= requests;
-      remImpressions -= impressions;
-
-      const ecpm =
-        impressions > 0 ? Number(((earnings / impressions) * 1000).toFixed(2)) : 0;
+      const earnings = byRevenue[idx];
+      const requests = byRequests[idx];
+      const impressions = byImpressions[idx];
+      const ecpm = impressions > 0 ? Math.round((earnings / impressions) * 1000 * precision) / precision : 0;
       const matchRate =
         current.matchRate > 0
           ? Number(
@@ -255,12 +236,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
-            <CalendarIcon className="w-5 h-5 text-[#5f6368]" />
+          <div className="flex min-w-0 items-center gap-2">
+            <CalendarIcon className="w-5 h-5 shrink-0 text-[#5f6368]" />
             <select
               value={dateRange}
               onChange={(e) => onChangeDateRange(e.target.value as DateRangePreset)}
-              className="h-10 px-3 rounded-[4px] border border-[#80868b] bg-white text-[13px] text-[#202124] focus:outline-none focus:border-[#1a73e8] cursor-pointer"
+              className="min-w-0 h-10 px-3 rounded-[4px] border border-[#80868b] bg-white text-[13px] text-[#202124] focus:outline-none focus:border-[#1a73e8] cursor-pointer"
             >
               <option value="Today so far">Today so far</option>
               <option value="Yesterday vs same day last week">
@@ -295,7 +276,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     key={m.key}
                     type="button"
                     onClick={() => setSelectedMetric(m.key)}
-                    className={`text-left px-4 py-4 transition-colors cursor-pointer relative ${
+                    aria-pressed={active}
+                    className={`min-w-0 text-left px-4 py-4 transition-colors cursor-pointer relative ${
                       active ? 'bg-[#f8fbff]' : 'bg-white hover:bg-[#f8f9fa]'
                     }`}
                   >
@@ -303,9 +285,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <span className="absolute top-0 left-0 right-0 h-[3px] bg-[#1a73e8]" />
                     )}
                     <p className="text-[12px] text-[#5f6368] truncate">{m.label}</p>
-                    <p className="mt-1 font-google-sans text-[21px] sm:text-[22px] text-[#202124] tabular-nums truncate">
-                      {m.value}
-                    </p>
+                    <MetricValue className="mt-1 text-[21px] sm:text-[22px] text-[#202124] truncate" value={m.value} />
                   </button>
                 );
               })}
@@ -317,17 +297,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <span>
                   {reportMetrics.find((m) => m.key === selectedMetric)?.label} over time
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-[2px] bg-[#1a73e8] inline-block" />
-                  <span>{dateRange}</span>
-                </span>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-[2px] w-3 bg-[#1a73e8]" />
+                    {compareReports ? 'Current period' : dateRange}
+                  </span>
+                  {compareReports && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-[2px] w-3 bg-[#9bbcf0]" /> Previous period
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="relative w-full h-[210px]">
+              <div ref={chartRef} className="relative w-full h-[210px]">
                 <svg
-                  viewBox="0 0 700 182"
-                  preserveAspectRatio="none"
                   className="w-full h-full overflow-visible"
+                  fontSize="12"
                   aria-label="AdMob Network performance chart"
                 >
                   <defs>
@@ -353,9 +339,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         y={tick.y + 4}
                         textAnchor="end"
                         fill="#5f6368"
-                        fontSize="11"
                       >
-                        {selectedMetric === 'earnings' || selectedMetric === 'ecpm'
+                        {currencyAxis
                           ? formatCurrency(tick.val)
                           : selectedMetric === 'matchRate'
                             ? `${Math.round(tick.val)}%`
@@ -371,26 +356,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <polygon points={areaStr} fill="url(#admob-chart-fill)" />
                   )}
 
-                  {/* Series line */}
-                  {chartPoints.length > 1 ? (
-                    <polyline
-                      fill="none"
-                      stroke="#1a73e8"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={polylineStr}
-                    />
-                  ) : chartPoints.length === 1 ? (
-                    <line
-                      x1={leftPad}
-                      y1={chartPoints[0].y}
-                      x2={rightPad}
-                      y2={chartPoints[0].y}
-                      stroke="#1a73e8"
-                      strokeWidth="2.2"
-                    />
-                  ) : null}
+                  {compareReports && (
+                    <polyline fill="none" stroke="#9bbcf0" strokeWidth="2" strokeLinejoin="round" points={makeLine(previousValues)} />
+                  )}
+                  <polyline fill="none" stroke="#1a73e8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" points={polylineStr} />
 
                   {/* Interactive Data points + X-axis labels */}
                   {chartPoints.map((pt, idx) => {
@@ -423,15 +392,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         />
                         {/* Larger transparent hit target */}
                         <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
-                        <text
-                          x={pt.x}
-                          y="170"
-                          textAnchor="middle"
-                          fill="#5f6368"
-                          fontSize="11"
-                        >
-                          {pt.label}
-                        </text>
+                        {(!compactDates || idx % 2 === 0) && (
+                          <text x={pt.x} y={bottomPad + 28} textAnchor="middle" fill="#5f6368">
+                            {pt.label}
+                          </text>
+                        )}
                       </g>
                     );
                   })}
@@ -448,6 +413,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="font-medium tabular-nums">
                       {formatMetricValue(selectedMetric, chartPoints[hoveredIndex].val)}
                     </span>
+                    {compareReports && previousValues[hoveredIndex] !== undefined && (
+                      <div className="mt-1 tabular-nums">
+                        <span className="text-[#d2e3fc]">Previous: </span>
+                        {formatMetricValue(selectedMetric, previousValues[hoveredIndex])}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -477,10 +448,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
 
             <div className="admob-table-scroll">
-              <div className="min-w-[660px]">
-                <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr] px-4 sm:px-6 py-3 border-b border-[#e8eaed] text-[13px] font-medium text-[#3c4043]">
+              <div className={money.code === 'UGX' ? 'min-w-[696px]' : 'min-w-[660px]'}>
+                <div className={`grid ${columns} px-4 sm:px-6 py-3 border-b border-[#e8eaed] text-[13px] font-medium text-[#3c4043]`}>
                   <div>{activeDimension}</div>
-                  <div>Estimated earnings</div>
+                  <div className="pr-3">Estimated earnings</div>
                   <div>Requests</div>
                   <div>Impressions</div>
                   <div>Match rate</div>
@@ -499,7 +470,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     {breakdownRows.map((row) => (
                       <div
                         key={row.key}
-                        className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr] items-center px-4 sm:px-6 py-3 text-[13px] text-[#202124] hover:bg-[#f8f9fa]"
+                        className={`grid ${columns} items-center px-4 sm:px-6 ${rowPadding} text-[13px] text-[#202124] hover:bg-[#f8f9fa]`}
                       >
                         <div className="min-w-0 pr-3">
                           <p className="font-medium text-[#202124] truncate">
@@ -530,7 +501,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     ))}
 
                     {/* Total summary row */}
-                    <div className="grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr_1fr] items-center px-4 sm:px-6 py-3 bg-[#f8f9fa] text-[13px] font-medium text-[#202124]">
+                    <div className={`grid ${columns} items-center px-4 sm:px-6 ${rowPadding} bg-[#f8f9fa] text-[13px] font-medium text-[#202124]`}>
                       <div>Total</div>
                       <div className="tabular-nums">
                         {formatCurrency(current.earnings)}

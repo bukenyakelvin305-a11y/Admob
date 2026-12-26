@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AccountBalanceIcon, CheckCircleIcon } from './Icons';
 import { AdMobRoute, PaymentProfile, PublisherDataState } from '../types';
-import { formatCurrency } from '../utils/publisherData';
+import { usePublisher } from '../PublisherPreferences';
+import { PAYOUT_THRESHOLD_USD } from '../utils/currency';
 
 interface PaymentsViewProps {
   paymentProfile: PaymentProfile;
@@ -20,9 +21,10 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [editingProfile, setEditingProfile] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const { money: { formatCurrency } } = usePublisher();
   const unpaidBalance = publisherData.totalEarnings.thisMonthSoFar;
   const lastPayout = publisherData.totalEarnings.lastMonth;
-  const threshold = 100;
+  const threshold = PAYOUT_THRESHOLD_USD;
   const pctReached = Math.min(100, Math.round((unpaidBalance / threshold) * 100));
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -53,12 +55,12 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
             <div className="flex flex-wrap items-baseline justify-between gap-4">
               <div>
                 <p className="text-[13px] text-[#5f6368]">Your earnings</p>
-                <p className="mt-1 font-google-sans text-[32px] font-normal text-[#202124] tabular-nums">
+                <p className="metric-value mt-1 text-[clamp(23px,7vw,32px)] text-[#202124]">
                   {formatCurrency(unpaidBalance)}
                 </p>
               </div>
               <p className="text-[13px] text-[#5f6368]">
-                Paid monthly if total is at least $100.00 (your payout threshold)
+                Paid monthly if total is at least {formatCurrency(threshold)} (your payout threshold)
               </p>
             </div>
             <div className="mt-4">
@@ -68,9 +70,9 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                   style={{ width: `${pctReached}%` }}
                 />
               </div>
-              <div className="mt-2 flex items-center justify-between text-[12px] text-[#5f6368]">
+              <div className="mt-2 flex flex-wrap gap-x-3 items-center justify-between text-[12px] text-[#5f6368]">
                 <span>{pctReached}% of payment threshold reached</span>
-                <span>Threshold: $100.00</span>
+                <span>Threshold: {formatCurrency(threshold)}</span>
               </div>
             </div>
             <div className="mt-4 pt-3.5 border-t border-[#e8eaed] flex flex-wrap items-center justify-between gap-2 text-[13px] text-[#5f6368]">
@@ -107,7 +109,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                       Primary
                     </span>
                   </div>
-                  <p className="text-[13px] text-[#5f6368] mt-1">
+                  <p className="text-[13px] text-[#5f6368] mt-1 wrap-anywhere">
                     {paymentProfile.fullName} · {paymentProfile.email}
                   </p>
                   <p className="text-[12px] text-[#5f6368] mt-1">
@@ -125,7 +127,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                 <h2 className="font-google-sans text-[18px] font-normal text-[#202124]">
                   Settings
                 </h2>
-                <p className="text-[13px] text-[#5f6368] mt-0.5">
+                <p className="text-[13px] text-[#5f6368] mt-0.5 wrap-anywhere">
                   Payment profile linked to {paymentProfile.email}
                 </p>
               </div>
@@ -150,7 +152,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                 </div>
                 <div className="px-5 sm:px-6 py-3.5 flex flex-wrap justify-between gap-2">
                   <span className="text-[#5f6368]">Name and address</span>
-                  <span className="text-[#202124] text-right">
+                  <span className="text-[#202124] text-right wrap-anywhere">
                     {paymentProfile.fullName}, {paymentProfile.addressLine1}
                     {paymentProfile.addressLine2 ? `, ${paymentProfile.addressLine2}` : ''},{' '}
                     {paymentProfile.city}, {paymentProfile.state} {paymentProfile.postalCode},{' '}
@@ -159,7 +161,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({
                 </div>
                 <div className="px-5 sm:px-6 py-3.5 flex flex-wrap justify-between gap-2">
                   <span className="text-[#5f6368]">Payments contact</span>
-                  <span className="text-[#202124] font-medium">{paymentProfile.email}</span>
+                  <span className="text-[#202124] font-medium wrap-anywhere">{paymentProfile.email}</span>
                 </div>
                 {savedNotice && (
                   <div className="px-5 sm:px-6 py-3 bg-[#e6f4ea] text-[#137333] text-[13px] font-medium">

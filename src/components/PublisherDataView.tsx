@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { CheckCircleIcon } from './Icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { PublisherProfile } from './PublisherProfile';
+import { usePublisher } from '../PublisherPreferences';
 import {
   AdMobRoute,
   DailyMetricRow,
@@ -9,7 +10,7 @@ import {
 import {
   createDefaultPublisherData,
   createZeroPublisherData,
-  formatCurrency,
+  earningPeriods,
   formatInteger,
   formatPercent,
   scaleDailyRowsToSummary,
@@ -18,8 +19,20 @@ import {
 
 interface PublisherDataViewProps {
   publisherData: PublisherDataState;
-  onUpdatePublisherData: (next: PublisherDataState) => void;
+  onUpdatePublisherData: (next: PublisherDataState) => boolean;
   onNavigate: (route: AdMobRoute) => void;
+}
+
+const activityFields = [
+  { key: 'earnings', label: 'Estimated earnings', previous: 'Prev. earnings' },
+  { key: 'requests', label: 'Requests', previous: 'Prev. requests' },
+  { key: 'impressions', label: 'Impressions', previous: 'Prev. impressions' },
+  { key: 'matchRate', label: 'Match rate (%)', previous: 'Prev. match rate (%)' },
+  { key: 'ecpm', label: 'eCPM', previous: 'Prev. eCPM' },
+] as const;
+
+function isMoney(key: keyof MetricSummary) {
+  return key === 'earnings' || key === 'ecpm';
 }
 
 function parseNum(raw: string): number {
@@ -27,25 +40,67 @@ function parseNum(raw: string): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+// Let the user clear a number and type a replacement without prepending a zero.
+function MetricInput({ value, onChange, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  const [cleared, setCleared] = useState(false);
+  return (
+    <input {...props} type="number" inputMode={props.step === 1 ? 'numeric' : 'decimal'}
+      value={cleared ? '' : value}
+      onChange={event => {
+        setCleared(event.currentTarget.value === '');
+        onChange?.(event);
+      }}
+      onBlur={() => setCleared(false)}
+    />
+  );
+}
+
 export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
   publisherData,
   onUpdatePublisherData,
   onNavigate,
 }) => {
+  const { money, storageError } = usePublisher();
+  const { formatCurrency, precision } = money;
   const [autoScaleDaily, setAutoScaleDaily] = useState(true);
   const [syncSummaryFromDaily, setSyncSummaryFromDaily] = useState(true);
+  const [editingPrevious, setEditingPrevious] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const beforeEdit = useRef(publisherData);
+  const rowsKey = editingPrevious ? 'previousDailyRows' : 'dailyRows';
+  const summaryKey = editingPrevious ? 'activityPrevious' : 'activityCurrent';
+  const dailyRows = publisherData[rowsKey];
 
-  const flashStatus = (msg: string) => {
-    setStatusMessage(msg);
-    setTimeout(() => setStatusMessage(null), 2400);
+  const metricInput = (key: keyof MetricSummary, value: number) => ({
+    step: isMoney(key) ? money.step : key === 'matchRate' ? 0.01 : 1,
+    min: 0,
+    max: key === 'matchRate' ? 100 : undefined,
+    value: isMoney(key) ? money.toInput(value) : value,
+  });
+
+  const parseMetric = (key: keyof MetricSummary, raw: string) => {
+    const value = parseNum(raw);
+    if (isMoney(key)) return money.fromInput(value);
+    return key === 'matchRate' ? Math.min(100, value) : Math.round(value);
+  };
+
+  useEffect(() => {
+    if (!statusMessage) return;
+    const timer = window.setTimeout(() => setStatusMessage(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [statusMessage]);
+
+  const saveChanges = (event: React.FormEvent) => {
+    event.preventDefault();
+    const saved = onUpdatePublisherData(publisherData);
+    setStatusMessage(saved && !storageError ? 'Changes saved in this browser.' : 'Changes applied for this session only.');
   };
 
   const handleTotalEarningsChange = (
     field: keyof PublisherDataState['totalEarnings'],
     raw: string
   ) => {
-    const val = parseNum(raw);
+    const val = money.fromInput(parseNum(raw));
     onUpdatePublisherData({
       ...publisherData,
       totalEarnings: {
@@ -55,53 +110,32 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
     });
   };
 
-  const handleCurrentSummaryChange = (
+  const handleSummaryChange = (
+    period: 'activityCurrent' | 'activityPrevious',
     field: keyof MetricSummary,
     raw: string
   ) => {
-    const val =
-      field === 'requests' || field === 'impressions'
-        ? Math.round(parseNum(raw))
-        : parseNum(raw);
-
+    const rows = period === 'activityCurrent' ? 'dailyRows' : 'previousDailyRows';
     const nextSummary: MetricSummary = {
-      ...publisherData.activityCurrent,
-      [field]: field === 'matchRate' ? Math.min(100, val) : val,
+      ...publisherData[period],
+      [field]: parseMetric(field, raw),
     };
 
-    const nextDailyRows = autoScaleDaily
-      ? scaleDailyRowsToSummary(publisherData.dailyRows, nextSummary)
-      : publisherData.dailyRows;
-
-    onUpdatePublisherData({
-      ...publisherData,
-      activityCurrent: nextSummary,
-      dailyRows: nextDailyRows,
-    });
-  };
-
-  const handlePreviousSummaryChange = (
-    field: keyof MetricSummary,
-    raw: string
-  ) => {
-    const val =
-      field === 'requests' || field === 'impressions'
-        ? Math.round(parseNum(raw))
-        : parseNum(raw);
-
-    onUpdatePublisherData({
-      ...publisherData,
-      activityPrevious: {
-        ...publisherData.activityPrevious,
-        [field]: field === 'matchRate' ? Math.min(100, val) : val,
-      },
-    });
+    // Scale from the start of an edit, not from intermediate keystrokes or a blank field.
+    let nextRows = publisherData[rows];
+    if (autoScaleDaily) {
+      const original = beforeEdit.current[rows];
+      const basis = original.some(row => row[field] > 0) ? original : createDefaultPublisherData()[rows];
+      const scaled = scaleDailyRowsToSummary(basis, nextSummary, precision);
+      nextRows = nextRows.map((row, i) => ({ ...row, [field]: scaled[i][field] }));
+    }
+    onUpdatePublisherData({ ...publisherData, [period]: nextSummary, [rows]: nextRows });
   };
 
   const handleAutoCalcDerived = () => {
     const { earnings, requests, impressions } = publisherData.activityCurrent;
     const ecpm =
-      impressions > 0 ? Number(((earnings / impressions) * 1000).toFixed(2)) : 0;
+      impressions > 0 ? Math.round(earnings * 1000 * precision / impressions) / precision : 0;
     const matchRate =
       requests > 0
         ? Number(Math.min(100, (impressions / requests) * 100).toFixed(2))
@@ -117,10 +151,10 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
       ...publisherData,
       activityCurrent: nextSummary,
       dailyRows: autoScaleDaily
-        ? scaleDailyRowsToSummary(publisherData.dailyRows, nextSummary)
+        ? scaleDailyRowsToSummary(publisherData.dailyRows, nextSummary, precision)
         : publisherData.dailyRows,
     });
-    flashStatus('Match rate and eCPM recalculated.');
+    setStatusMessage('Match rate and eCPM recalculated.');
   };
 
   const handleDailyRowChange = (
@@ -128,52 +162,42 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
     field: keyof Omit<DailyMetricRow, 'id'>,
     raw: string
   ) => {
-    const updatedRows = publisherData.dailyRows.map((row, idx) => {
+    const updatedRows = dailyRows.map((row, idx) => {
       if (idx !== rowIndex) return row;
       if (field === 'dateLabel') {
         return { ...row, dateLabel: raw };
       }
-      const val =
-        field === 'requests' || field === 'impressions'
-          ? Math.round(parseNum(raw))
-          : parseNum(raw);
-      return {
-        ...row,
-        [field]: field === 'matchRate' ? Math.min(100, val) : val,
-      };
+      return { ...row, [field]: parseMetric(field, raw) };
     });
-
-    const nextCurrent = syncSummaryFromDaily
-      ? summarizeDailyRows(updatedRows)
-      : publisherData.activityCurrent;
 
     onUpdatePublisherData({
       ...publisherData,
-      dailyRows: updatedRows,
-      activityCurrent: nextCurrent,
+      [rowsKey]: updatedRows,
+      [summaryKey]: syncSummaryFromDaily && field !== 'dateLabel'
+        ? summarizeDailyRows(updatedRows)
+        : publisherData[summaryKey],
     });
   };
 
   const handleSyncTotalsFromDaily = () => {
-    const summary = summarizeDailyRows(publisherData.dailyRows);
     onUpdatePublisherData({
       ...publisherData,
-      activityCurrent: summary,
+      [summaryKey]: dailySummary,
     });
-    flashStatus('Summary metrics synced from daily breakdown.');
+    setStatusMessage('Summary metrics synced from daily breakdown.');
   };
 
   const handleResetDefaults = () => {
     onUpdatePublisherData(createDefaultPublisherData());
-    flashStatus('Restored default Football live scores metrics.');
+    setStatusMessage('Restored default Football live scores metrics.');
   };
 
   const handleZeroAll = () => {
     onUpdatePublisherData(createZeroPublisherData());
-    flashStatus('All metrics set to zero.');
+    setStatusMessage('All metrics set to zero.');
   };
 
-  const dailySummary = summarizeDailyRows(publisherData.dailyRows);
+  const dailySummary = summarizeDailyRows(dailyRows);
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-[#f8f9fa]">
@@ -185,7 +209,7 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
               Publisher data
             </h1>
             <p className="text-[13px] text-[#5f6368] mt-0.5">
-              Control metrics displayed on the Home dashboard and AdMob Network report for Football live scores (Banner).
+              Manage your profile, currency, and performance metrics for Football live scores.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -208,93 +232,41 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
       </div>
 
       <div className="px-2 sm:px-6 lg:px-8 pb-12">
-        <div className="max-w-[1120px] mx-auto space-y-4">
+        <form onSubmit={saveChanges} className="max-w-[1120px] mx-auto space-y-4">
           {statusMessage && (
-            <div className="admob-card border-l-4 border-l-[#188038] px-4 py-3 flex items-center gap-2.5 text-[13px] text-[#137333] font-medium">
-              <CheckCircleIcon className="w-4 h-4 shrink-0" />
-              <span>{statusMessage}</span>
+            <div role="status" className="pointer-events-none fixed bottom-5 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2 rounded bg-[#323232] px-5 py-3 text-[14px] text-white shadow-md">
+              {statusMessage}
             </div>
           )}
 
-          {/* Section 1: Total Estimated Earnings (Dark Card on Home) */}
+          <PublisherProfile />
+
           <section className="admob-card overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-[#e8eaed]">
               <h2 className="font-google-sans text-[18px] font-normal text-[#202124]">
-                Total estimated earnings (Home card)
+                Total estimated earnings
               </h2>
               <p className="text-[13px] text-[#5f6368] mt-0.5">
-                Values shown on the dark Total estimated earnings summary card and synced with Payments.
+                These amounts appear on Home and Payments.
               </p>
             </div>
 
-            <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                  Today so far ($)
+            <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
+              {earningPeriods.map(({ key, label }) => (
+                <label key={key} className="block text-[13px] font-medium text-[#3c4043]">
+                  {label} ({money.symbol})
+                  <MetricInput
+                    min={0}
+                    step={money.step}
+                    value={money.toInput(publisherData.totalEarnings[key])}
+                    onChange={event => handleTotalEarningsChange(key, event.target.value)}
+                    className="mt-1.5 block h-10 w-full rounded border border-[#80868b] px-3 text-[14px] font-normal text-[#202124] tabular-nums focus:border-[#1a73e8] focus:outline-none focus:ring-1 focus:ring-[#1a73e8]"
+                  />
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={publisherData.totalEarnings.todaySoFar}
-                  onChange={(e) =>
-                    handleTotalEarningsChange('todaySoFar', e.target.value)
-                  }
-                  className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                  Yesterday ($)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={publisherData.totalEarnings.yesterday}
-                  onChange={(e) =>
-                    handleTotalEarningsChange('yesterday', e.target.value)
-                  }
-                  className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                  This month so far ($)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={publisherData.totalEarnings.thisMonthSoFar}
-                  onChange={(e) =>
-                    handleTotalEarningsChange('thisMonthSoFar', e.target.value)
-                  }
-                  className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                  Last month ($)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={publisherData.totalEarnings.lastMonth}
-                  onChange={(e) =>
-                    handleTotalEarningsChange('lastMonth', e.target.value)
-                  }
-                  className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                />
-              </div>
+              ))}
             </div>
           </section>
 
-          {/* Section 2: Ads Activity Performance & Report Summary */}
           <section className="admob-card overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-[#e8eaed] flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -302,7 +274,7 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
                   Ads activity performance &amp; report totals
                 </h2>
                 <p className="text-[13px] text-[#5f6368] mt-0.5">
-                  Controls Homepage Ads activity performance, Football live scores App performance row, and Reports scorecards (Last 7 days vs previous 7 days).
+                  Compare the last 7 days with the previous 7 days on Home and in Reports.
                 </p>
               </div>
               <button
@@ -314,176 +286,33 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 space-y-6">
-              {/* Current period */}
-              <div>
-                <p className="text-[12px] font-medium uppercase tracking-wider text-[#5f6368] mb-3">
-                  Current period (Last 7 days)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                      Estimated earnings ($)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={publisherData.activityCurrent.earnings}
-                      onChange={(e) =>
-                        handleCurrentSummaryChange('earnings', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                    />
+            <div className="p-4 sm:p-6 space-y-6" onFocus={() => { beforeEdit.current = publisherData; }}>
+              {(['activityCurrent', 'activityPrevious'] as const).map(period => {
+                const previous = period === 'activityPrevious';
+                return (
+                  <div key={period} className={previous ? 'border-t border-[#e8eaed] pt-4' : ''}>
+                    <p className="mb-3 text-[12px] font-medium uppercase tracking-wider text-[#5f6368]">
+                      {previous ? 'Previous period comparison (Previous 7 days)' : 'Current period (Last 7 days)'}
+                    </p>
+                    <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                      {activityFields.map(field => (
+                        <label key={field.key} className="block text-[13px]">
+                          <span className={previous ? 'text-[#5f6368]' : 'font-medium text-[#3c4043]'}>
+                            {previous ? field.previous : field.label}{isMoney(field.key) && ` (${money.symbol})`}
+                          </span>
+                          <MetricInput
+                            {...metricInput(field.key, publisherData[period][field.key])}
+                            onChange={e => handleSummaryChange(period, field.key, e.target.value)}
+                            className={`mt-1.5 block h-10 w-full rounded border px-3 text-[14px] tabular-nums focus:border-[#1a73e8] focus:outline-none focus:ring-1 focus:ring-[#1a73e8] ${
+                              previous ? 'border-[#dadce0]' : 'border-[#80868b]'
+                            }`}
+                          />
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                      Requests
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={publisherData.activityCurrent.requests}
-                      onChange={(e) =>
-                        handleCurrentSummaryChange('requests', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                      Impressions
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={publisherData.activityCurrent.impressions}
-                      onChange={(e) =>
-                        handleCurrentSummaryChange('impressions', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                      Match rate (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value={publisherData.activityCurrent.matchRate}
-                      onChange={(e) =>
-                        handleCurrentSummaryChange('matchRate', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#3c4043] mb-1.5">
-                      eCPM ($)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={publisherData.activityCurrent.ecpm}
-                      onChange={(e) =>
-                        handleCurrentSummaryChange('ecpm', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#80868b] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8] focus:ring-1 focus:ring-[#1a73e8]"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Previous period (Comparison) */}
-              <div className="pt-4 border-t border-[#e8eaed]">
-                <p className="text-[12px] font-medium uppercase tracking-wider text-[#5f6368] mb-3">
-                  Previous period comparison (Previous 7 days)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div>
-                    <label className="block text-[13px] text-[#5f6368] mb-1.5">
-                      Prev. earnings ($)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={publisherData.activityPrevious.earnings}
-                      onChange={(e) =>
-                        handlePreviousSummaryChange('earnings', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#dadce0] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] text-[#5f6368] mb-1.5">
-                      Prev. requests
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={publisherData.activityPrevious.requests}
-                      onChange={(e) =>
-                        handlePreviousSummaryChange('requests', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#dadce0] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] text-[#5f6368] mb-1.5">
-                      Prev. impressions
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={publisherData.activityPrevious.impressions}
-                      onChange={(e) =>
-                        handlePreviousSummaryChange('impressions', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#dadce0] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] text-[#5f6368] mb-1.5">
-                      Prev. match rate (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value={publisherData.activityPrevious.matchRate}
-                      onChange={(e) =>
-                        handlePreviousSummaryChange('matchRate', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#dadce0] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[13px] text-[#5f6368] mb-1.5">
-                      Prev. eCPM ($)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={publisherData.activityPrevious.ecpm}
-                      onChange={(e) =>
-                        handlePreviousSummaryChange('ecpm', e.target.value)
-                      }
-                      className="w-full h-10 px-3 rounded-[4px] border border-[#dadce0] text-[14px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                    />
-                  </div>
-                </div>
-              </div>
+                );
+              })}
 
               <label className="inline-flex items-center gap-2.5 text-[13px] text-[#3c4043] cursor-pointer">
                 <input
@@ -499,7 +328,6 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
             </div>
           </section>
 
-          {/* Section 3: Daily Breakdown (Controls Report Chart, Date Table & Sparklines) */}
           <section className="admob-card overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-[#e8eaed] flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -507,94 +335,65 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
                   Daily breakdown (Report chart &amp; sparklines)
                 </h2>
                 <p className="text-[13px] text-[#5f6368] mt-0.5">
-                  Fine-tune each day&apos;s exact data points shown in the AdMob Network report chart and Homepage sparklines.
+                  The bold line shows the last 7 days. The faded line shows the previous 7 days.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleSyncTotalsFromDaily}
-                className="px-3.5 py-1.5 rounded-[4px] border border-[#dadce0] bg-white hover:bg-[#f1f3f4] text-[13px] font-medium text-[#1a73e8] transition-colors cursor-pointer"
-              >
-                Sync totals from daily rows
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Daily breakdown period"
+                  value={rowsKey}
+                  onChange={e => setEditingPrevious(e.target.value === 'previousDailyRows')}
+                  className="h-9 px-2 rounded border border-[#80868b] bg-white text-[13px] cursor-pointer focus:border-[#1a73e8]"
+                >
+                  <option value="dailyRows">Last 7 days</option>
+                  <option value="previousDailyRows">Previous 7 days</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSyncTotalsFromDaily}
+                  className="h-9 px-3.5 rounded border border-[#dadce0] bg-white hover:bg-[#f1f3f4] text-[13px] font-medium text-[#1a73e8] transition-colors cursor-pointer"
+                >
+                  Sync totals from daily rows
+                </button>
+              </div>
             </div>
 
             <div className="admob-table-scroll">
               <div className="min-w-[740px]">
                 <div className="grid grid-cols-[1.1fr_1fr_1fr_1fr_1fr_1fr] gap-3 px-4 sm:px-6 py-3 border-b border-[#dadce0] text-[12px] font-medium text-[#3c4043]">
                   <div>Date label</div>
-                  <div>Earnings ($)</div>
+                  <div>Earnings ({money.symbol})</div>
                   <div>Requests</div>
                   <div>Impressions</div>
                   <div>Match rate (%)</div>
-                  <div>eCPM ($)</div>
+                  <div>eCPM ({money.symbol})</div>
                 </div>
 
                 <div className="divide-y divide-[#e8eaed]">
-                  {publisherData.dailyRows.map((row, idx) => (
+                  {dailyRows.map((row, idx) => (
                     <div
                       key={row.id}
-                      className="grid grid-cols-[1.1fr_1fr_1fr_1fr_1fr_1fr] gap-3 items-center px-4 sm:px-6 py-2.5"
+                      className="grid grid-cols-[1.1fr_1fr_1fr_1fr_1fr_1fr] gap-3 items-center px-4 sm:px-6 py-2.5 [&>input]:min-w-0"
                     >
                       <input
                         type="text"
+                        aria-label={`Day ${idx + 1} date label`}
                         value={row.dateLabel}
                         onChange={(e) =>
                           handleDailyRowChange(idx, 'dateLabel', e.target.value)
                         }
                         className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] focus:outline-none focus:border-[#1a73e8]"
                       />
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={row.earnings}
-                        onChange={(e) =>
-                          handleDailyRowChange(idx, 'earnings', e.target.value)
-                        }
-                        className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={row.requests}
-                        onChange={(e) =>
-                          handleDailyRowChange(idx, 'requests', e.target.value)
-                        }
-                        className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        step="1"
-                        value={row.impressions}
-                        onChange={(e) =>
-                          handleDailyRowChange(idx, 'impressions', e.target.value)
-                        }
-                        className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                        value={row.matchRate}
-                        onChange={(e) =>
-                          handleDailyRowChange(idx, 'matchRate', e.target.value)
-                        }
-                        className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={row.ecpm}
-                        onChange={(e) =>
-                          handleDailyRowChange(idx, 'ecpm', e.target.value)
-                        }
-                        className="h-9 px-2.5 rounded border border-[#dadce0] text-[13px] text-[#202124] tabular-nums focus:outline-none focus:border-[#1a73e8]"
-                      />
+                      {activityFields.map(({ key, label }) => (
+                        <MetricInput
+                          key={key}
+                          aria-label={`Day ${idx + 1} ${key === 'ecpm' ? 'eCPM' : key === 'matchRate' ? 'match rate' : key}`}
+                          title={isMoney(key) ? `${label} (${money.symbol})` : label}
+                          {...metricInput(key, row[key])}
+                          onChange={event => handleDailyRowChange(idx, key, event.target.value)}
+                          className="h-9 rounded border border-[#dadce0] px-2.5 text-[13px] text-[#202124] tabular-nums focus:border-[#1a73e8] focus:outline-none"
+                        />
+                      ))}
                     </div>
                   ))}
 
@@ -648,8 +447,7 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
                   Reset defaults
                 </button>
                 <button
-                  type="button"
-                  onClick={() => flashStatus('All changes saved to Homepage & Report.')}
+                  type="submit"
                   className="px-5 py-2 rounded-[4px] bg-[#1a73e8] hover:bg-[#1765cc] text-white text-[13px] font-medium transition-colors cursor-pointer"
                 >
                   Save changes
@@ -657,7 +455,7 @@ export const PublisherDataView: React.FC<PublisherDataViewProps> = ({
               </div>
             </div>
           </section>
-        </div>
+        </form>
       </div>
     </div>
   );

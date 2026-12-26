@@ -9,6 +9,9 @@ import {
 } from './Icons';
 import { RocketEmptyStateIllustration } from './Illustrations';
 import { InfoTooltip } from './Tooltip';
+import { ActivitySparkline } from './ActivitySparkline';
+import { MetricValue } from './MetricValue';
+import { usePublisher } from '../PublisherPreferences';
 import {
   AdMobApp,
   AdMobRoute,
@@ -16,11 +19,11 @@ import {
   PublisherDataState,
 } from '../types';
 import {
-  formatCurrency,
+  earningPeriods,
   formatDelta,
   formatInteger,
   formatPercent,
-  resolveDateRangeData,
+  resolveActivityData,
 } from '../utils/publisherData';
 
 interface HomeViewProps {
@@ -41,50 +44,28 @@ const DATE_RANGE_OPTIONS: DateRangePreset[] = [
   'Last month vs previous month',
 ];
 
-interface MetricItem {
-  key: 'earnings' | 'requests' | 'impressions' | 'matchRate' | 'ecpm';
-  label: string;
-  value: string;
-  comparisonText: string;
-  comparisonTone: 'neutral' | 'positive' | 'negative';
-  series: number[];
-  tooltip: string;
-  tooltipAlign: 'left' | 'center' | 'right';
-}
-
-function buildSparklinePoints(values: number[]): string {
-  const width = 64;
-  const topY = 2;
-  const bottomY = 14;
-
-  if (values.length === 0) {
-    return `0,${bottomY} ${width},${bottomY}`;
-  }
-
-  const max = Math.max(...values);
-  const min = Math.min(...values);
-
-  if (max === 0 && min === 0) {
-    return `0,${bottomY} ${width},${bottomY}`;
-  }
-
-  if (values.length === 1) {
-    const midY = 7;
-    return `0,${midY} ${width},${midY}`;
-  }
-
-  const range = max - min;
-  return values
-    .map((val, idx) => {
-      const x = (idx / (values.length - 1)) * width;
-      const y =
-        range < 0.0001
-          ? (topY + bottomY) / 2
-          : bottomY - ((val - min) / range) * (bottomY - topY);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-}
+const performanceMetrics = [
+  {
+    key: 'earnings', label: 'Estimated earnings', kind: 'currency', tooltipAlign: 'left',
+    tooltip: 'Your earnings accrued so far. This amount is an estimate that is subject to change when your earnings are verified for accuracy at the end of every month.',
+  },
+  {
+    key: 'requests', label: 'Requests', kind: 'integer', tooltipAlign: 'right',
+    tooltip: 'The total number of ad requests received from your apps during the selected date range.',
+  },
+  {
+    key: 'impressions', label: 'Impressions', kind: 'integer', tooltipAlign: 'left',
+    tooltip: 'The total number of ads shown to users across your ad units during the selected date range.',
+  },
+  {
+    key: 'matchRate', label: 'Match rate', kind: 'percent', tooltipAlign: 'right',
+    tooltip: 'The percentage of ad requests that received a response from an ad source (Matched requests / Requests).',
+  },
+  {
+    key: 'ecpm', label: 'eCPM', kind: 'currency', tooltipAlign: 'left',
+    tooltip: 'Effective cost per thousand impressions. An estimate of the revenue you receive for every thousand ad impressions.',
+  },
+] as const;
 
 export const HomeView: React.FC<HomeViewProps> = ({
   dateRange,
@@ -95,8 +76,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenLegal,
 }) => {
   const [dateDropdownOpen, setDateDropdownOpen] = useState(false);
-  const [hoveredSparkline, setHoveredSparkline] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const { money } = usePublisher();
+  const { formatCurrency } = money;
+  const shillings = money.code === 'UGX';
+  const appColumns = shillings
+    ? 'grid-cols-[2fr_1.2fr_1fr_1fr_1fr_1fr]'
+    : 'grid-cols-[195px_104px_96px_92px_92px_84px] sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr]';
+  const formatters = { currency: formatCurrency, integer: formatInteger, percent: formatPercent };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -108,77 +95,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const resolved = resolveDateRangeData(publisherData, dateRange);
-  const { current, previous, dailyRows } = resolved;
-
-  const earningsDelta = formatDelta(current.earnings, previous.earnings, 'currency');
-  const requestsDelta = formatDelta(current.requests, previous.requests, 'integer');
-  const impressionsDelta = formatDelta(
-    current.impressions,
-    previous.impressions,
-    'integer'
-  );
-  const matchRateDelta = formatDelta(current.matchRate, previous.matchRate, 'percent');
-  const ecpmDelta = formatDelta(current.ecpm, previous.ecpm, 'currency');
-
-  const performanceMetrics: MetricItem[] = [
-    {
-      key: 'earnings',
-      label: 'Estimated earnings',
-      value: formatCurrency(current.earnings),
-      comparisonText: earningsDelta.text,
-      comparisonTone: earningsDelta.tone,
-      series: dailyRows.map((d) => d.earnings),
-      tooltip:
-        'Your earnings accrued so far. This amount is an estimate that is subject to change when your earnings are verified for accuracy at the end of every month.',
-      tooltipAlign: 'left',
-    },
-    {
-      key: 'requests',
-      label: 'Requests',
-      value: formatInteger(current.requests),
-      comparisonText: requestsDelta.text,
-      comparisonTone: requestsDelta.tone,
-      series: dailyRows.map((d) => d.requests),
-      tooltip:
-        'The total number of ad requests received from your apps during the selected date range.',
-      tooltipAlign: 'right',
-    },
-    {
-      key: 'impressions',
-      label: 'Impressions',
-      value: formatInteger(current.impressions),
-      comparisonText: impressionsDelta.text,
-      comparisonTone: impressionsDelta.tone,
-      series: dailyRows.map((d) => d.impressions),
-      tooltip:
-        'The total number of ads shown to users across your ad units during the selected date range.',
-      tooltipAlign: 'left',
-    },
-    {
-      key: 'matchRate',
-      label: 'Match rate',
-      value: formatPercent(current.matchRate),
-      comparisonText: matchRateDelta.text,
-      comparisonTone: matchRateDelta.tone,
-      series: dailyRows.map((d) => d.matchRate),
-      tooltip:
-        'The percentage of ad requests that received a response from an ad source (Matched requests / Requests).',
-      tooltipAlign: 'right',
-    },
-    {
-      key: 'ecpm',
-      label: 'eCPM',
-      value: formatCurrency(current.ecpm),
-      comparisonText: ecpmDelta.text,
-      comparisonTone: ecpmDelta.tone,
-      series: dailyRows.map((d) => d.ecpm),
-      tooltip:
-        'Effective cost per thousand impressions. An estimate of the revenue you receive for every thousand ad impressions.',
-      tooltipAlign: 'left',
-    },
-  ];
-
+  const { current, previous, currentSeries, previousSeries } = resolveActivityData(publisherData, dateRange);
   const primaryAppId = 'app-football-live-scores';
 
   return (
@@ -212,38 +129,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             <div className="mt-5 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-6">
-              <div>
-                <p className="text-[13px] leading-[18px] text-[#e8eaed] font-normal">
-                  Today so far
-                </p>
-                <p className="mt-1.5 font-google-sans text-[27px] sm:text-[30px] leading-[36px] font-normal tracking-[-0.01em] text-white tabular-nums">
-                  {formatCurrency(publisherData.totalEarnings.todaySoFar)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[13px] leading-[18px] text-[#e8eaed] font-normal">
-                  Yesterday
-                </p>
-                <p className="mt-1.5 font-google-sans text-[27px] sm:text-[30px] leading-[36px] font-normal tracking-[-0.01em] text-white tabular-nums">
-                  {formatCurrency(publisherData.totalEarnings.yesterday)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[13px] leading-[18px] text-[#e8eaed] font-normal">
-                  This month so far
-                </p>
-                <p className="mt-1.5 font-google-sans text-[27px] sm:text-[30px] leading-[36px] font-normal tracking-[-0.01em] text-white tabular-nums">
-                  {formatCurrency(publisherData.totalEarnings.thisMonthSoFar)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[13px] leading-[18px] text-[#e8eaed] font-normal">
-                  Last month
-                </p>
-                <p className="mt-1.5 font-google-sans text-[27px] sm:text-[30px] leading-[36px] font-normal tracking-[-0.01em] text-white tabular-nums">
-                  {formatCurrency(publisherData.totalEarnings.lastMonth)}
-                </p>
-              </div>
+              {earningPeriods.map(({ key, label }) => (
+                <div key={key} className="min-w-0">
+                  <p className="text-[13px] leading-[18px] text-[#e8eaed] font-normal">{label}</p>
+                  <MetricValue
+                    className="mt-1.5 text-[26px] sm:text-[30px] leading-[36px]"
+                    value={formatCurrency(publisherData.totalEarnings[key])}
+                  />
+                </div>
+              ))}
             </div>
           </section>
 
@@ -311,59 +205,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <div className="mt-6 grid grid-cols-2 lg:grid-cols-3 gap-x-5 sm:gap-x-10 gap-y-8">
                 {performanceMetrics.map((metric) => {
+                  const { key, kind } = metric;
+                  const format = formatters[kind];
+                  const value = format(current[key]);
+                  const delta = formatDelta(current[key], previous[key], format);
                   const toneClass =
-                    metric.comparisonTone === 'positive'
+                    delta.tone === 'positive'
                       ? 'text-[#137333]'
-                      : metric.comparisonTone === 'negative'
+                      : delta.tone === 'negative'
                         ? 'text-[#c5221f]'
                         : 'text-[#5f6368]';
-                  const sparklinePoints = buildSparklinePoints(metric.series);
 
                   return (
-                    <div key={metric.key} className="min-w-0">
-                      <div className="flex items-center text-[13px] leading-[18px] text-[#5f6368]">
+                    <div key={metric.key} className={`min-w-0 ${shillings ? 'ugx-activity' : ''}`}>
+                      <div className="flex items-center text-[13px] max-[360px]:text-[12px] leading-[18px] text-[#5f6368]">
                         <span className="truncate">{metric.label}</span>
                         <InfoTooltip text={metric.tooltip} align={metric.tooltipAlign} />
                       </div>
 
-                      <p className="mt-2 font-google-sans text-[23px] sm:text-[26px] leading-[32px] font-normal text-[#202124] tabular-nums truncate">
-                        {metric.value}
-                      </p>
-
-                      <div className="mt-2.5 flex items-end justify-between gap-2">
-                        <span
-                          className={`text-[12px] sm:text-[13px] leading-[18px] tabular-nums truncate ${toneClass}`}
-                          title={metric.comparisonText}
-                        >
-                          {metric.comparisonText}
-                        </span>
-
-                        {/* Compact Google Blue sparkline matching Screenshots 1 & 2 */}
-                        <div
-                          className="relative pb-[2px] shrink-0"
-                          onMouseEnter={() => setHoveredSparkline(metric.key)}
-                          onMouseLeave={() => setHoveredSparkline(null)}
-                        >
-                          <svg
-                            viewBox="0 0 64 16"
-                            className="w-[50px] sm:w-[72px] h-[16px] overflow-visible"
-                            aria-hidden="true"
+                      <div className="activity-row relative mt-2 flex items-center justify-between gap-2">
+                        <div className="activity-numbers min-w-0">
+                          <MetricValue className="text-[22px] max-[351px]:text-[20px] sm:text-[26px] leading-[32px] truncate" value={value} />
+                          <p
+                            className={`mt-2.5 text-[12px] max-[360px]:text-[11px] sm:text-[13px] leading-[18px] tabular-nums ${toneClass}`}
+                            title={delta.text}
                           >
-                            <polyline
-                              fill="none"
-                              stroke="#4285F4"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              points={sparklinePoints}
-                            />
-                          </svg>
-                          {hoveredSparkline === metric.key && (
-                            <div className="absolute right-0 bottom-full mb-1.5 z-30 whitespace-nowrap rounded bg-[#3c4043] px-2.5 py-1 text-[11px] text-white shadow-md pointer-events-none">
-                              {dateRange}: {metric.value}
-                            </div>
-                          )}
+                            {delta.text}
+                          </p>
                         </div>
+                        <ActivitySparkline
+                          label={metric.label}
+                          current={currentSeries.map(row => row[key])}
+                          previous={previousSeries.map(row => row[key])}
+                          currentValue={value}
+                          previousValue={format(previous[key])}
+                        />
                       </div>
                     </div>
                   );
@@ -391,9 +267,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             <div className="admob-table-scroll">
-              <div className="min-w-[660px]">
+              <div className={shillings ? 'min-w-[696px]' : 'min-w-[660px]'}>
                 {/* Table Header */}
-                <div className="grid grid-cols-[195px_104px_96px_92px_92px_84px] sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] items-end border-b border-[#dadce0] px-4 sm:px-6 pb-3 pt-1 text-[13px] font-medium text-[#3c4043]">
+                <div className={`grid ${appColumns} items-end border-b border-[#dadce0] px-4 sm:px-6 pb-3 pt-1 text-[13px] font-medium text-[#3c4043]`}>
                   <div className="text-left">App</div>
                   <div className="text-left leading-[17px]">
                     Estimated
@@ -428,7 +304,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <div
                           key={app.id}
                           onClick={() => onNavigate('apps')}
-                          className="grid grid-cols-[195px_104px_96px_92px_92px_84px] sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] items-center px-4 sm:px-6 py-3.5 text-[13px] text-[#202124] hover:bg-[#f8f9fa] transition-colors cursor-pointer"
+                          className={`grid ${appColumns} items-center px-4 sm:px-6 py-3.5 text-[13px] text-[#202124] hover:bg-[#f8f9fa] transition-colors cursor-pointer`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 pr-3">
                             {isPrimary ? (

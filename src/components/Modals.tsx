@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { CloseIcon, CheckCircleIcon } from './Icons';
 import { AdMobRoute } from '../types';
+import { usePublisher } from '../PublisherPreferences';
+import { PAYOUT_THRESHOLD_USD } from '../utils/currency';
 
 interface FeedbackModalProps {
   open: boolean;
@@ -112,6 +114,7 @@ export const LearnMoreModal: React.FC<LearnMoreModalProps> = ({
   onClose,
   onGoToPayments,
 }) => {
+  const { preferences, money } = usePublisher();
   if (!open) return null;
 
   return (
@@ -134,14 +137,14 @@ export const LearnMoreModal: React.FC<LearnMoreModalProps> = ({
 
         <div className="px-6 py-5 space-y-3.5 text-[14px] leading-relaxed text-[#3c4043]">
           <p>
-            Your Google AdMob account (<strong className="text-[#202124] font-medium">admobgiants@gmail.com</strong>) is approved and actively serving ads.
+            Your Google AdMob account (<strong className="text-[#202124] font-medium wrap-anywhere">{preferences.email}</strong>) is approved and actively serving ads.
           </p>
           <ul className="list-disc pl-5 space-y-2 text-[#5f6368]">
             <li>
               <strong className="text-[#202124] font-medium">Football live scores</strong> is approved and serving its active <strong className="text-[#202124] font-medium">Banner</strong> ad unit.
             </li>
             <li>
-              Automatic monthly payouts are sent to your primary verified bank account once finalized earnings reach $100.00.
+              Automatic monthly payouts are sent to your primary verified bank account once finalized earnings reach {money.formatCurrency(PAYOUT_THRESHOLD_USD)}.
             </li>
             <li>
               Monitor daily earnings, requests, impressions, match rate, and eCPM in <strong className="text-[#202124] font-medium">Reports</strong>.
@@ -205,7 +208,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ type, onClose }) => {
                 This static Google AdMob v2 dashboard replica runs entirely in your browser with no external login or data transmission.
               </p>
               <p>
-                All interactive changes (such as adding demo apps or submitting payment form fields) remain strictly local in memory during your session.
+                Your profile picture, account details, preferences, demo apps, ad units, and publisher metrics are saved in this browser. Payment profile edits only last for the current session.
               </p>
             </>
           ) : (
