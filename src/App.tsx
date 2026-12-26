@@ -53,6 +53,7 @@ const HASH_TO_ROUTE: Record<string, AdMobRoute> = Object.entries(ROUTE_TO_HASH).
 );
 
 const APPS_KEY = 'admob_v2_apps_v1';
+const desktopQuery = '(min-width: 64rem)';
 
 function loadApps(): AdMobApp[] {
   try {
@@ -128,6 +129,7 @@ export function App() {
 function Dashboard() {
   const { preferences } = usePublisher();
   const [activeRoute, setActiveRoute] = useState<AdMobRoute>(() => getRouteFromHash());
+  const [wideScreen, setWideScreen] = useState(() => window.matchMedia(desktopQuery).matches);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(true);
   const [dateRange, setDateRange] = useState<DateRangePreset>(
@@ -145,12 +147,24 @@ function Dashboard() {
     email: preferences.email,
   };
   const [apps, setApps] = useState<AdMobApp[]>(loadApps);
+  const [currentAppId, setCurrentAppId] = useState(apps[0].id);
+  const currentApp = apps.find(app => app.id === currentAppId) ?? apps[0];
   const [publisherData, setPublisherData] = useState<PublisherDataState>(() =>
     loadPublisherData()
   );
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [learnMoreOpen, setLearnMoreOpen] = useState(false);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+
+  useEffect(() => {
+    const desktop = window.matchMedia(desktopQuery);
+    const handleResize = () => {
+      setWideScreen(desktop.matches);
+      setMobileMenuOpen(false);
+    };
+    desktop.addEventListener('change', handleResize);
+    return () => desktop.removeEventListener('change', handleResize);
+  }, []);
 
   useEffect(() => {
     if (apps === INITIAL_APPS) return;
@@ -167,6 +181,7 @@ function Dashboard() {
       window.history.replaceState(null, '', '#/v2/home');
     }
     const handleHashChange = () => {
+      setMobileMenuOpen(false);
       setActiveRoute(getRouteFromHash());
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     };
@@ -189,7 +204,7 @@ function Dashboard() {
   }, []);
 
   const handleToggleSidebar = () => {
-    if (window.innerWidth < 1024) {
+    if (!wideScreen) {
       setMobileMenuOpen((prev) => !prev);
     } else {
       setDesktopSidebarExpanded((prev) => !prev);
@@ -206,6 +221,12 @@ function Dashboard() {
 
   const handleAddApp = (newApp: AdMobApp) => {
     setApps((prev) => [...prev, newApp]);
+    setCurrentAppId(newApp.id);
+  };
+
+  const handleOpenApp = (id: string) => {
+    setCurrentAppId(id);
+    handleNavigate('apps');
   };
 
   const handleAddUnit = (appId: string, unit: AdMobAdUnit) => {
@@ -226,6 +247,7 @@ function Dashboard() {
     <div className="min-h-screen flex flex-col bg-[#f8f9fa] text-[#202124]">
       <TopBar
         onToggleSidebar={handleToggleSidebar}
+        menuExpanded={wideScreen ? desktopSidebarExpanded : mobileMenuOpen}
         onNavigate={handleNavigate}
         notifications={notifications}
         onMarkAllRead={handleMarkAllRead}
@@ -241,6 +263,8 @@ function Dashboard() {
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
           desktopExpanded={desktopSidebarExpanded}
+          currentApp={currentApp}
+          onOpenApp={handleOpenApp}
           apps={apps}
         />
 
@@ -252,6 +276,7 @@ function Dashboard() {
               publisherData={publisherData}
               apps={apps}
               onNavigate={handleNavigate}
+              onOpenApp={handleOpenApp}
               onOpenLegal={(type) => setLegalModal(type)}
             />
           )}
@@ -260,13 +285,15 @@ function Dashboard() {
             <AppsView
               mode={activeRoute === 'apps-create' ? 'create' : 'list'}
               apps={apps}
+              currentApp={currentApp}
+              onSelectApp={setCurrentAppId}
               onAddApp={handleAddApp}
               onNavigate={handleNavigate}
             />
           )}
 
           {activeRoute === 'ad-units' && (
-            <AdUnitsView apps={apps} onAddUnit={handleAddUnit} />
+            <AdUnitsView apps={apps} currentApp={currentApp} onSelectApp={setCurrentAppId} onAddUnit={handleAddUnit} />
           )}
 
           {activeRoute === 'reports' && (
