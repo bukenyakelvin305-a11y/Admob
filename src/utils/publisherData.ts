@@ -7,20 +7,26 @@ import {
   PaymentProfile,
   PublisherDataState,
 } from '../types';
+import { allocationPrecision, currencies } from './currency';
 
-export const ACCOUNT_EMAIL = 'admobgiants@gmail.com';
-export const ACCOUNT_DISPLAY_NAME = 'AdMob Giants';
 export const PUBLISHER_ID = 'pub-8241957364028195';
 export const ADSENSE_CUSTOMER_ID = '482-910-3351';
 
+export const earningPeriods = [
+  { key: 'todaySoFar', label: 'Today so far' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: 'thisMonthSoFar', label: 'This month so far' },
+  { key: 'lastMonth', label: 'Last month' },
+] as const;
+
 const STORAGE_KEY = 'admob_v2_publisher_data_v1';
 
-function buildRecentDateLabels(count: number): string[] {
+function buildRecentDateLabels(count: number, daysAgo = 0): string[] {
   const labels: string[] = [];
   const today = new Date();
   for (let i = count - 1; i >= 0; i--) {
     const d = new Date(today);
-    d.setDate(today.getDate() - i);
+    d.setDate(today.getDate() - daysAgo - i);
     labels.push(
       d.toLocaleDateString('en-US', {
         month: 'short',
@@ -51,16 +57,13 @@ export const INITIAL_APPS: AdMobApp[] = [
         createdAt: 'Jan 12, 2026',
       },
     ],
-    adUnitsCount: 1,
     createdAt: 'Jan 12, 2026',
   },
 ];
 
-export const INITIAL_PAYMENT_PROFILE: PaymentProfile = {
+export const INITIAL_PAYMENT_PROFILE: Omit<PaymentProfile, 'email' | 'fullName'> = {
   completed: true,
   accountType: 'Individual',
-  fullName: 'AdMob Giants',
-  email: ACCOUNT_EMAIL,
   addressLine1: '1420 Market Street',
   addressLine2: 'Suite 400',
   city: 'San Francisco',
@@ -85,6 +88,16 @@ export const DEFAULT_COUNTRY_SHARES: CountryShare[] = [
 
 export function createDefaultPublisherData(): PublisherDataState {
   const dates = buildRecentDateLabels(7);
+  const previousDates = buildRecentDateLabels(7, 7);
+  const previousDailyRows = [
+    { earnings: 44.20, requests: 28800, impressions: 25500, matchRate: 90.61, ecpm: 1.73 },
+    { earnings: 43.80, requests: 36700, impressions: 33100, matchRate: 91.40, ecpm: 1.32 },
+    { earnings: 86.60, requests: 41100, impressions: 37500, matchRate: 92.20, ecpm: 2.31 },
+    { earnings: 53.50, requests: 36300, impressions: 32300, matchRate: 90.30, ecpm: 1.66 },
+    { earnings: 32.60, requests: 28900, impressions: 26200, matchRate: 91.60, ecpm: 1.24 },
+    { earnings: 29.40, requests: 24100, impressions: 21000, matchRate: 90.50, ecpm: 1.40 },
+    { earnings: 51.10, requests: 48700, impressions: 45500, matchRate: 94.60, ecpm: 1.12 },
+  ].map((row, i) => ({ ...row, id: `previous-day-${i + 1}`, dateLabel: previousDates[i] }));
   const dailyRows: DailyMetricRow[] = [
     {
       id: 'day-1',
@@ -165,20 +178,17 @@ export function createDefaultPublisherData(): PublisherDataState {
       matchRate: 92.67,
       ecpm: 1.57,
     },
-    activityPrevious: {
-      earnings: 341.2,
-      requests: 244600,
-      impressions: 221100,
-      matchRate: 91.85,
-      ecpm: 1.54,
-    },
+    activityPrevious: summarizeDailyRows(previousDailyRows),
     dailyRows,
+    previousDailyRows,
     countryShares: DEFAULT_COUNTRY_SHARES,
   };
 }
 
 export function createZeroPublisherData(): PublisherDataState {
-  const dates = buildRecentDateLabels(7);
+  const data = createDefaultPublisherData();
+  const zero = { earnings: 0, requests: 0, impressions: 0, matchRate: 0, ecpm: 0 };
+  const clearRow = (row: DailyMetricRow) => ({ ...row, ...zero });
   return {
     totalEarnings: {
       todaySoFar: 0,
@@ -186,29 +196,10 @@ export function createZeroPublisherData(): PublisherDataState {
       thisMonthSoFar: 0,
       lastMonth: 0,
     },
-    activityCurrent: {
-      earnings: 0,
-      requests: 0,
-      impressions: 0,
-      matchRate: 0,
-      ecpm: 0,
-    },
-    activityPrevious: {
-      earnings: 0,
-      requests: 0,
-      impressions: 0,
-      matchRate: 0,
-      ecpm: 0,
-    },
-    dailyRows: dates.map((dateLabel, idx) => ({
-      id: `day-${idx + 1}`,
-      dateLabel,
-      earnings: 0,
-      requests: 0,
-      impressions: 0,
-      matchRate: 0,
-      ecpm: 0,
-    })),
+    activityCurrent: { ...zero },
+    activityPrevious: { ...zero },
+    dailyRows: data.dailyRows.map(clearRow),
+    previousDailyRows: data.previousDailyRows.map(clearRow),
     countryShares: DEFAULT_COUNTRY_SHARES,
   };
 }
@@ -228,11 +219,16 @@ export function loadPublisherData(): PublisherDataState {
     ) {
       return defaults;
     }
+    const activityPrevious = { ...defaults.activityPrevious, ...parsed.activityPrevious };
     return {
       totalEarnings: { ...defaults.totalEarnings, ...parsed.totalEarnings },
       activityCurrent: { ...defaults.activityCurrent, ...parsed.activityCurrent },
-      activityPrevious: { ...defaults.activityPrevious, ...parsed.activityPrevious },
+      activityPrevious,
       dailyRows: parsed.dailyRows,
+      // Older saves contain comparison totals but no breakdown for the faded line.
+      previousDailyRows: Array.isArray(parsed.previousDailyRows) && parsed.previousDailyRows.length
+        ? parsed.previousDailyRows
+        : scaleDailyRowsToSummary(defaults.previousDailyRows, activityPrevious),
       countryShares:
         Array.isArray(parsed.countryShares) && parsed.countryShares.length > 0
           ? parsed.countryShares
@@ -243,95 +239,69 @@ export function loadPublisherData(): PublisherDataState {
   }
 }
 
-export function savePublisherData(data: PublisherDataState): void {
+export function savePublisherData(data: PublisherDataState): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
   } catch {
-    // ignore storage quota errors
+    return false;
   }
 }
 
-/**
- * Proportionally scales daily rows when summary totals are updated from Publisher Data
- * so the Report chart, Date breakdown table, and Home sparklines stay in sync.
- */
-export function scaleDailyRowsToSummary(
-  rows: DailyMetricRow[],
-  summary: MetricSummary
-): DailyMetricRow[] {
-  if (rows.length === 0) return rows;
-
-  const defaultWeights = [0.125, 0.137, 0.175, 0.192, 0.108, 0.152, 0.111];
-  const earningsSum = rows.reduce((s, r) => s + r.earnings, 0);
-  const requestsSum = rows.reduce((s, r) => s + r.requests, 0);
-  const impressionsSum = rows.reduce((s, r) => s + r.impressions, 0);
-
-  const earningsWeights =
-    earningsSum > 0
-      ? rows.map((r) => r.earnings / earningsSum)
-      : rows.map((_, i) => defaultWeights[i % defaultWeights.length]);
-  const requestsWeights =
-    requestsSum > 0
-      ? rows.map((r) => r.requests / requestsSum)
-      : rows.map((_, i) => defaultWeights[i % defaultWeights.length]);
-  const impressionsWeights =
-    impressionsSum > 0
-      ? rows.map((r) => r.impressions / impressionsSum)
-      : rows.map((_, i) => defaultWeights[i % defaultWeights.length]);
-
-  const normalize = (w: number[]) => {
-    const total = w.reduce((a, b) => a + b, 0) || 1;
-    return w.map((v) => v / total);
-  };
-
-  const eW = normalize(earningsWeights);
-  const rW = normalize(requestsWeights);
-  const iW = normalize(impressionsWeights);
-
-  let remEarnings = summary.earnings;
-  let remRequests = Math.round(summary.requests);
-  let remImpressions = Math.round(summary.impressions);
-
-  return rows.map((row, idx) => {
-    const isLast = idx === rows.length - 1;
-    const earnings = isLast
-      ? Math.max(0, Number(remEarnings.toFixed(2)))
-      : Number((summary.earnings * eW[idx]).toFixed(2));
-    const requests = isLast
-      ? Math.max(0, remRequests)
-      : Math.round(summary.requests * rW[idx]);
-    const impressions = isLast
-      ? Math.max(0, remImpressions)
-      : Math.round(summary.impressions * iW[idx]);
-
-    remEarnings = Number((remEarnings - earnings).toFixed(2));
-    remRequests -= requests;
-    remImpressions -= impressions;
-
-    // Slight natural daily variance around summary matchRate & ecpm when non-zero
-    const wave = ((idx % 3) - 1) * 0.45;
-    const matchRate =
-      summary.matchRate <= 0
-        ? 0
-        : Number(Math.min(100, Math.max(0, summary.matchRate + wave)).toFixed(2));
-    const ecpm =
-      impressions > 0 && earnings > 0
-        ? Number(((earnings / impressions) * 1000).toFixed(2))
-        : Number(summary.ecpm.toFixed(2));
-
-    return {
-      ...row,
-      earnings,
-      requests,
-      impressions,
-      matchRate,
-      ecpm,
-    };
+// Round cumulative shares so even very small totals are distributed exactly.
+export function distribute(weights: number[], total: number, precision = 1) {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let weight = 0;
+  let assigned = 0;
+  return weights.map((value, i) => {
+    weight += value;
+    const share = sum ? weight / sum : (i + 1) / weights.length;
+    const next = Math.round(share * total * precision);
+    const amount = (next - assigned) / precision;
+    assigned = next;
+    return amount;
   });
 }
 
+export function scaleDailyRowsToSummary<T extends MetricSummary>(
+  rows: T[], summary: MetricSummary, precision = allocationPrecision(summary.earnings)
+): T[] {
+  if (rows.length === 0) return rows;
+  const earnings = distribute(rows.map(r => r.earnings), summary.earnings, precision);
+  const requests = distribute(rows.map(r => r.requests), summary.requests);
+  const impressions = distribute(rows.map(r => r.impressions), summary.impressions);
+
+  // Preserve the daily shape of rates instead of assigning a repeating pattern.
+  const rateSeries = (key: 'matchRate' | 'ecpm', weights: number[]) => {
+    const sum = weights.reduce((a, b) => a + b, 0);
+    const average = rows.reduce((s, row, i) => s + row[key] * (sum ? weights[i] : 1), 0)
+      / (sum || rows.length);
+    const target = summary[key];
+    return rows.map(row => {
+      if (!average || !target) return target;
+      const scaled = key === 'matchRate' && target > average
+        ? 100 - (100 - row[key]) * (100 - target) / (100 - average)
+        : row[key] * target / average;
+      return key === 'ecpm' ? Math.round(scaled * precision) / precision : Number(scaled.toFixed(2));
+    });
+  };
+  const matchRate = rateSeries('matchRate', requests);
+  const ecpm = rateSeries('ecpm', impressions);
+  return rows.map((row, i) => ({
+    ...row,
+    earnings: earnings[i],
+    requests: requests[i],
+    impressions: impressions[i],
+    matchRate: matchRate[i],
+    ecpm: ecpm[i],
+  }));
+}
+
 export function summarizeDailyRows(rows: DailyMetricRow[]): MetricSummary {
-  const earnings = Number(rows.reduce((s, r) => s + r.earnings, 0).toFixed(2));
+  // At 4,200 shillings per dollar, both cents and individual shillings are exact units.
+  const units = currencies.UGX.precision;
+  const earnings = Math.round(rows.reduce((s, r) => s + r.earnings, 0) * units) / units;
+  const precision = allocationPrecision(earnings);
   const requests = Math.round(rows.reduce((s, r) => s + r.requests, 0));
   const impressions = Math.round(rows.reduce((s, r) => s + r.impressions, 0));
   const weightedMatch =
@@ -347,7 +317,7 @@ export function summarizeDailyRows(rows: DailyMetricRow[]): MetricSummary {
     requests,
     impressions,
     matchRate: Number(weightedMatch.toFixed(2)),
-    ecpm: Number(ecpm.toFixed(2)),
+    ecpm: Math.round(ecpm * precision) / precision,
   };
 }
 
@@ -355,6 +325,7 @@ export interface ResolvedRangeMetrics {
   current: MetricSummary;
   previous: MetricSummary;
   dailyRows: DailyMetricRow[];
+  previousDailyRows: MetricSummary[];
 }
 
 /**
@@ -370,10 +341,12 @@ export function resolveDateRangeData(
       current: data.activityCurrent,
       previous: data.activityPrevious,
       dailyRows: data.dailyRows,
+      previousDailyRows: data.previousDailyRows,
     };
   }
 
   const baseEarnings = data.activityCurrent.earnings;
+  const basePrecision = allocationPrecision(baseEarnings);
   const baseEcpm = data.activityCurrent.ecpm || 1.5;
   const baseMatchRate = data.activityCurrent.matchRate;
   const baseShowRate =
@@ -385,6 +358,8 @@ export function resolveDateRangeData(
     current: MetricSummary;
     previous: MetricSummary;
   } => {
+    const precision = allocationPrecision(targetEarnings);
+    const round = (amount: number) => Math.round(amount * precision) / precision;
     const scale = baseEarnings > 0 ? targetEarnings / baseEarnings : 0;
     const impressions =
       scale > 0
@@ -398,96 +373,86 @@ export function resolveDateRangeData(
         : impressions > 0
           ? Math.round(impressions / Math.max(baseShowRate, 0.5))
           : 0;
-    const ecpm = impressions > 0 ? Number(((targetEarnings / impressions) * 1000).toFixed(2)) : 0;
+    const ecpm = impressions > 0 ? round((targetEarnings / impressions) * 1000) : 0;
     const current: MetricSummary = {
-      earnings: Number(targetEarnings.toFixed(2)),
+      earnings: targetEarnings,
       requests,
       impressions,
       matchRate: targetEarnings > 0 ? baseMatchRate : 0,
       ecpm,
     };
     const previous: MetricSummary = {
-      earnings: Number((current.earnings * prevFactor).toFixed(2)),
+      earnings: round(current.earnings * prevFactor),
       requests: Math.round(current.requests * (prevFactor + 0.02)),
       impressions: Math.round(current.impressions * (prevFactor + 0.015)),
       matchRate:
         current.matchRate > 0
           ? Number(Math.max(0, current.matchRate - 0.65).toFixed(2))
           : 0,
-      ecpm: current.ecpm > 0 ? Number((current.ecpm * 0.98).toFixed(2)) : 0,
+      ecpm: round(current.ecpm * 0.98),
     };
     return { current, previous };
   };
 
-  if (dateRange === 'Today so far') {
+  if (dateRange === 'Today so far' || dateRange === 'Yesterday vs same day last week') {
+    const today = dateRange === 'Today so far';
     const { current, previous } = deriveSummaryFromEarnings(
-      data.totalEarnings.todaySoFar,
-      0.92
+      today ? data.totalEarnings.todaySoFar : data.totalEarnings.yesterday,
+      today ? 0.92 : 0.89
     );
-    const todayRow: DailyMetricRow = {
-      id: 'today-row',
-      dateLabel: data.dailyRows[data.dailyRows.length - 1]?.dateLabel || 'Today',
-      earnings: current.earnings,
-      requests: current.requests,
-      impressions: current.impressions,
-      matchRate: current.matchRate,
-      ecpm: current.ecpm,
+    const day = data.dailyRows[data.dailyRows.length - (today ? 1 : 2)];
+    const row = {
+      ...current,
+      id: today ? 'today-row' : 'yesterday-row',
+      dateLabel: day?.dateLabel || (today ? 'Today' : 'Yesterday'),
     };
-    return { current, previous, dailyRows: [todayRow] };
+    return { current, previous, dailyRows: [row], previousDailyRows: [previous] };
   }
 
-  if (dateRange === 'Yesterday vs same day last week') {
-    const { current, previous } = deriveSummaryFromEarnings(
-      data.totalEarnings.yesterday,
-      0.89
-    );
-    const yestRow: DailyMetricRow = {
-      id: 'yesterday-row',
-      dateLabel: data.dailyRows[data.dailyRows.length - 2]?.dateLabel || 'Yesterday',
-      earnings: current.earnings,
-      requests: current.requests,
-      impressions: current.impressions,
-      matchRate: current.matchRate,
-      ecpm: current.ecpm,
-    };
-    return { current, previous, dailyRows: [yestRow] };
-  }
-
-  if (dateRange === 'This month so far vs same period last month') {
-    const { current, previous } = deriveSummaryFromEarnings(
-      data.totalEarnings.thisMonthSoFar,
-      0.91
-    );
-    const scaledRows = scaleDailyRowsToSummary(data.dailyRows, current);
-    return { current, previous, dailyRows: scaledRows };
-  }
-
-  if (dateRange === 'Last month vs previous month') {
-    const { current, previous } = deriveSummaryFromEarnings(
-      data.totalEarnings.lastMonth,
-      0.94
-    );
-    const scaledRows = scaleDailyRowsToSummary(data.dailyRows, current);
-    return { current, previous, dailyRows: scaledRows };
-  }
-
-  // Last 30 days vs previous 30 days
-  const thirtyDayEarnings = Number(
-    (data.activityCurrent.earnings * (30 / 7)).toFixed(2)
-  );
-  const { current, previous } = deriveSummaryFromEarnings(thirtyDayEarnings, 0.9);
-  const scaledRows = scaleDailyRowsToSummary(data.dailyRows, current);
-  return { current, previous, dailyRows: scaledRows };
+  const { current, previous } = dateRange === 'This month so far vs same period last month'
+    ? deriveSummaryFromEarnings(data.totalEarnings.thisMonthSoFar, 0.91)
+    : dateRange === 'Last month vs previous month'
+      ? deriveSummaryFromEarnings(data.totalEarnings.lastMonth, 0.94)
+      : deriveSummaryFromEarnings(Math.round(baseEarnings * (30 / 7) * basePrecision) / basePrecision, 0.9);
+  return {
+    current,
+    previous,
+    dailyRows: scaleDailyRowsToSummary(data.dailyRows, current),
+    previousDailyRows: scaleDailyRowsToSummary(data.previousDailyRows, previous),
+  };
 }
 
-export function formatCurrency(value: number): string {
-  const safe = Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(safe);
+// Single-day reports have one row. For Home, apportion that day's totals across
+// sample time slots using relative traffic, match rate and eCPM respectively.
+const intradayProfiles = {
+  today: [[8, 90, 1.4], [6, 91, 1.6], [14, 93, 1.7], [20, 92, 1.5], [15, 91, 1.3], [21, 94, 1.8], [16, 93, 1.6]],
+  yesterday: [[10, 91, 1.5], [8, 92, 1.4], [18, 94, 1.6], [13, 92, 1.7], [24, 95, 1.8], [16, 91, 1.5], [11, 90, 1.4]],
+  lastWeek: [[9, 89, 1.4], [11, 92, 1.5], [13, 91, 1.7], [19, 94, 1.8], [16, 92, 1.5], [20, 93, 1.6], [12, 90, 1.4]],
+} as const;
+
+function intradaySeries(summary: MetricSummary, profile: keyof typeof intradayProfiles) {
+  const samples = intradayProfiles[profile].map(([requests, matchRate, ecpm]) => {
+    const impressions = requests * matchRate / 100;
+    return { requests, impressions, matchRate, ecpm, earnings: impressions * ecpm / 1000 };
+  });
+  return scaleDailyRowsToSummary(samples, summary);
+}
+
+export function resolveActivityData(data: PublisherDataState, preset: DateRangePreset) {
+  const { current, previous, dailyRows, previousDailyRows } = resolveDateRangeData(data, preset);
+  if (preset === 'Today so far' || preset === 'Yesterday vs same day last week') {
+    const today = preset === 'Today so far';
+    return {
+      current, previous,
+      currentSeries: intradaySeries(current, today ? 'today' : 'yesterday'),
+      previousSeries: intradaySeries(previous, today ? 'yesterday' : 'lastWeek'),
+    };
+  }
+  return {
+    current, previous,
+    currentSeries: dailyRows,
+    previousSeries: previousDailyRows,
+  };
 }
 
 export function formatInteger(value: number): string {
@@ -508,28 +473,12 @@ export interface FormattedDelta {
 export function formatDelta(
   current: number,
   previous: number,
-  kind: 'currency' | 'integer' | 'percent'
+  format: (value: number) => string
 ): FormattedDelta {
   const diff = current - previous;
   const isZero = Math.abs(diff) < 0.0001;
-
-  if (current === 0 && previous === 0) {
-    if (kind === 'currency') return { text: '$0.00 (—)', tone: 'neutral' };
-    if (kind === 'percent') return { text: '0.00% (—)', tone: 'neutral' };
-    return { text: '0 (—)', tone: 'neutral' };
-  }
-
-  const sign = diff > 0 ? '+' : diff < 0 ? '-' : '';
-  const absDiff = Math.abs(diff);
-
-  let diffStr = '';
-  if (kind === 'currency') {
-    diffStr = `${sign}${formatCurrency(absDiff)}`;
-  } else if (kind === 'percent') {
-    diffStr = `${sign}${absDiff.toFixed(2)}%`;
-  } else {
-    diffStr = `${sign}${formatInteger(absDiff)}`;
-  }
+  const sign = isZero ? '' : diff > 0 ? '+' : '-';
+  const diffStr = `${sign}${format(Math.abs(diff))}`;
 
   if (previous <= 0) {
     return {
